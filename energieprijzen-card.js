@@ -1,10 +1,10 @@
 /*!
- * energieprijzen-card 1.0.1
+ * energieprijzen-card 1.0.2
  * Onofficiële kaart voor Home Assistant: uur- en kwartierprijzen uit de integratie "zonneplan_one".
  * Leest alleen sensoren en schakelt niets. Niet gemaakt door of verbonden aan Zonneplan.
  * MIT-licentie - https://github.com/ThijsN94/energieprijzen-card
  */
-const EP_VERSION = '1.0.1';
+const EP_VERSION = '1.0.2';
 // Lettertype: Instrument Sans (SIL Open Font License 1.1); zonder internet valt de kaart terug op het lettertype van Home Assistant
 const EP_FONT = new FontFace('Energieprijzen Sans', 'url(https://cdn.jsdelivr.net/npm/@fontsource-variable/instrument-sans@6.0.1/files/instrument-sans-latin-wght-normal.woff2)', { weight: '400 700' });
 const EP_CTX = document.createElement('canvas').getContext('2d');
@@ -54,7 +54,18 @@ class EnergieprijzenCard extends HTMLElement {
     this._render();
   }
 
-  static getStubConfig() { return {}; }
+  // nieuwe kaart: vul meteen in wat er gevonden is, zodat de velden in de editor niet leeg zijn
+  static getStubConfig(hass) {
+    const c = { title: 'Energieprijzen', default_mode: 'hour' };
+    if (hass && hass.states) {
+      const self = { _hass: hass, _c: {}, _found: {} };
+      for (const k of ['hour_entity', 'quarter_entity', 'power_entity', 'cost_entity', 'usage_entity', 'solar_entity']) {
+        const id = EnergieprijzenCard.prototype._id.call(self, k);
+        if (id) c[k] = id;
+      }
+    }
+    return { ...c, show_ring: true, show_tiles: true, show_return: true, load_font: true };
+  }
 
   static getConfigForm() {
     const ent = (name) => ({ name, selector: { entity: { domain: 'sensor' } } });
@@ -65,6 +76,12 @@ class EnergieprijzenCard extends HTMLElement {
       usage_entity: 'Stroomverbruik vandaag', solar_entity: 'Zonopbrengst vandaag', show_ring: 'Cirkel tonen', show_tiles: 'Tegels tonen',
       show_return: 'Terugleverprijs (geel) tonen', load_font: 'Lettertype van internet laden',
     };
+    const helpers = {
+      default_mode: 'Daarna onthoudt elk apparaat je laatste keuze.',
+      show_return: 'Alleen zichtbaar als de integratie een terugleverprijs geeft.',
+      load_font: 'Uit: de kaart gebruikt het lettertype van Home Assistant.',
+    };
+    for (const k of Object.keys(EP_ENTITIES)) helpers[k] = 'Leeg = automatisch: ' + EP_ENTITIES[k][0];
     return {
       schema: [
         { name: 'title', selector: { text: {} } },
@@ -73,6 +90,7 @@ class EnergieprijzenCard extends HTMLElement {
         ...['show_ring', 'show_tiles', 'show_return', 'load_font'].map(bool),
       ],
       computeLabel: (s) => labels[s.name] || s.name,
+      computeHelper: (s) => helpers[s.name],
     };
   }
 
