@@ -1,5 +1,11 @@
 # Wijzigingen
 
+## 1.1.1 (1 januari 2027)
+
+**Verbeterd**
+- De gasprijs heeft nu een eigen knopje met een vlammetje, net als in de app. Past het niet naast de titel, dan komen de knopjes eronder.
+- In de instellingen staat nu bij gas en batterij wanneer ze zichtbaar zijn, en bij de gasprijs dat leeg normaal is als je geen gas hebt.
+
 ## 1.1.0 (1 januari 2027)
 
 **Nieuw**
