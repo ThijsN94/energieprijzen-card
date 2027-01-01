@@ -6,7 +6,7 @@ Kaart voor Home Assistant met je dynamische stroomprijzen per uur en per kwartie
 
 > **Onofficieel.** Deze kaart is een hobbyproject, niet gemaakt door of verbonden aan Zonneplan. Het uiterlijk is geïnspireerd op hun app.
 
-| Per uur | Per kwartier | Donker thema |
+| Per uur | Per kwartier | Donker, met uitgebreide tegels |
 |---|---|---|
 | ![Per uur](images/uur.png) | ![Per kwartier](images/kwartier.png) | ![Donker](images/donker.png) |
 
@@ -18,7 +18,7 @@ Kaart voor Home Assistant met je dynamische stroomprijzen per uur en per kwartie
 - De goedkoopste 1, 2, 3, 4 of 6 uur achter elkaar, eventueel klaar vóór een tijd die je zelf kiest.
 - Vinger op de grafiek en schuiven om prijzen af te lezen. Het pijltje linksonder toont de afgelopen 22 uur.
 - Cirkel met je actuele vermogen en het aandeel groene stroom, die sneller draait als je meer verbruikt.
-- Tegels met kosten, verbruik en zonopbrengst van vandaag. Daaronder zie je hoe het is opgebouwd: verbruik (groen), teruglevering (geel) en zelf gebruikt (blauw).
+- Tegels met kosten, verbruik en zonopbrengst van vandaag. Met *Uitgebreide tegels* aan zie je eronder ook de opbouw: verbruik (groen), teruglevering (geel) en zelf gebruikt (blauw).
 - Gasverbruik van vandaag en de gasprijs, als je gas hebt bij Zonneplan.
 - Hoe vol je thuisbatterij is, of hij laadt of ontlaadt en met hoeveel vermogen.
 - Negatieve prijzen, licht en donker thema, telefoon en computer.
@@ -82,7 +82,7 @@ Alles is optioneel en ook in te stellen in de visuele editor.
 | `battery_power_entity` | geen | Vermogen van de batterij in W of kW; zelf te kiezen |
 | `show_ring` | `true` | Cirkel tonen |
 | `show_tiles` | `true` | Tegels tonen |
-| `show_split` | `true` | Uitgebreide tegels, met balkje en verdeling |
+| `show_split` | `false` | Uitgebreide tegels, met balkje en verdeling. Zet hiervoor eerst `use_cost_entity` en `return_cost_entity` aan in de integratie |
 | `show_return` | `true` | Terugleverprijs (geel) tonen |
 | `show_bonus` | `true` | Zonnebonus meerekenen in de terugleverprijs |
 | `show_bonus_color` | `true` | Uren met zonnebonus donkergeel |

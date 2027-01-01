@@ -82,12 +82,12 @@ class EnergieprijzenCard extends HTMLElement {
         if (id) c[k] = id;
       }
     }
-    return { ...c, show_ring: true, show_tiles: true, show_split: true, show_return: true, show_bonus: true, show_bonus_color: true, show_gas: true, show_battery: true, load_font: true };
+    return { ...c, show_ring: true, show_tiles: true, show_split: false, show_return: true, show_bonus: true, show_bonus_color: true, show_gas: true, show_battery: true, load_font: true };
   }
 
   static getConfigForm() {
     const ent = (name) => ({ name, selector: { entity: { domain: 'sensor' } } });
-    const bool = (name) => ({ name, default: true, selector: { boolean: {} } });
+    const bool = (name) => ({ name, default: name !== 'show_split', selector: { boolean: {} } });
     const labels = {
       decimals: 'Decimalen centen', title: 'Titel boven de grafiek', default_mode: 'Weergave bij eerste gebruik', hour_entity: 'Uurprijzen (met forecast)',
       quarter_entity: 'Kwartierprijzen (met forecast)', power_entity: 'Actueel vermogen (P1- of Zonneplan-meter)', cost_entity: 'Kosten vandaag',
@@ -100,7 +100,7 @@ class EnergieprijzenCard extends HTMLElement {
       show_return: 'Alleen zichtbaar als de integratie een terugleverprijs geeft.',
       show_bonus: 'Uit: de prijs zonder bonus. Gaat vanzelf uit boven 7.500 kWh teruggeleverd dit jaar.',
       show_bonus_color: 'Aan: uren met zonnebonus zijn donkergeel. Uit: alles in dezelfde kleur geel.',
-      show_split: 'Aan: met balkje en verdeling onder elk getal. Uit: de standaard tegels, met alleen het getal.',
+      show_split: 'Extra: een balkje en verdeling onder elk getal. Zet hiervoor eerst in Zonneplan ONE de sensoren Afname vandaag en Teruglevering vandaag (beide in €) aan; die staan standaard uit.',
       show_gas: 'Alleen zichtbaar als de integratie een gasverbruik of gasprijs geeft.',
       show_battery: 'Alleen zichtbaar als de integratie een batterijpercentage geeft.',
       load_font: 'Uit: de kaart gebruikt het lettertype van Home Assistant.',
@@ -433,7 +433,8 @@ class EnergieprijzenCard extends HTMLElement {
     set('.bat', soc === null ? '–' : Math.round(soc) + '%');
     const bp = val('battery_power_entity'), bps = this._hass.states[this._id('battery_power_entity')], bw = bp === null ? null : Math.abs(bp) * (bps.attributes && bps.attributes.unit_of_measurement === 'kW' ? 1000 : 1);
     const bdo = bw !== null && bw < 15 ? 'in rust' : /discharg|ontla/.test(bs) ? 'ontlaadt' : /charg|laden|laadt/.test(bs) ? 'laadt' : /idle|standby|rust/.test(bs) ? 'in rust' : '', bkw = bw === null || bw < 15 ? '' : bw < 1000 ? Math.round(bw) + '\u00a0W' : nl(bw / 1000, 1) + '\u00a0kW';
-    set('.bats', this._c.show_split !== false ? '' : /discharg|ontla/.test(bs) ? 'ontlaadt' : /charg|laden|laadt/.test(bs) ? 'laadt' : '');
+    set('.batl', this._c.show_split === true || bw === null || !bdo ? 'Batterij' : 'Batterij ' + bdo);
+    set('.bats', this._c.show_split === true ? '' : bw !== null ? bkw : /discharg|ontla/.test(bs) ? 'ontlaadt' : /charg|laden|laadt/.test(bs) ? 'laadt' : '');
     // zelfverbruik = (opgewekt - teruggeleverd) / opgewekt; met een batterij klopt die som niet
     const sol = val('solar_entity'), ret = val('return_entity');
     const self = sol > 0 && ret !== null && ret <= sol && !there('battery_entity') ? Math.round((sol - ret) / sol * 100) : null;
@@ -448,7 +449,7 @@ class EnergieprijzenCard extends HTMLElement {
     if (us > 0 && (uc || ret > 0)) parts.usage_entity = [[G, us, uc ? nl(uc / us * 100, 1) + ' ct/kWh' : 'van het net'], [Y, ret || 0, rc !== null && ret > 0.05 ? nl(rc / ret * 100, 1) + ' ct/kWh' : nl(ret || 0, ret < 1 ? 2 : ret < 100 ? 1 : 0) + ' kWh terug']];
     if (self !== null) parts.solar_entity = [[B, self, self + '% zelf'], [Y, 100 - self, 100 - self + '% terug']];
     if (soc !== null) parts.battery_entity = [['#8d79d6', Math.max(0, Math.min(100, soc)), [bdo, bkw].filter(Boolean).join(' ')], ['var(--ep-chip)', 100 - Math.max(0, Math.min(100, soc)), null]];
-    const on = this._c.show_split !== false; let most = 0;
+    const on = this._c.show_split === true; let most = 0;
     this.shadowRoot.querySelectorAll('.tile').forEach((e) => {
       const p = (on && e.style.display !== 'none' && parts[e.dataset.more] || []).filter((q, i) => i === 0 || q[1] > 0.004).filter((q) => q[1] > 0 || /solar|battery/.test(e.dataset.more)), el = e.querySelector('.sub');
       const h = p.length ? `<div class="bar2">${p.filter((q) => q[1] > 0).map((q) => `<i style="background:${q[0]};flex:${q[1]} 0 0"></i>`).join('')}</div>` + p.filter((q) => q[2]).map((q) => `<div><i style="background:${q[0]}"></i>${q[2]}</div>`).join('') : '';

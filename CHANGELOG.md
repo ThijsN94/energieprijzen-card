@@ -3,7 +3,7 @@
 ## 1.2.0 (1 januari 2027)
 
 **Nieuw**
-- Uitgebreide tegels: onder kosten, stroom en zon zie je met een balkje en getallen wat verbruik is, wat teruglevering en welk deel van je zonnestroom je zelf gebruikt. Liever de oude tegels? Zet *Uitgebreide tegels* uit.
+- Uitgebreide tegels als extra optie: onder kosten, stroom en zon zie je met een balkje en getallen wat verbruik is, wat teruglevering en welk deel van je zonnestroom je zelf gebruikt. Zet hiervoor *Uitgebreide tegels* aan in de instellingen van de kaart.
 - Uren met zonnebonus zijn donkergeel. Dat kan uit, en je kunt de bonus ook helemaal niet meerekenen. Boven 7.500 kWh teruggeleverd in een jaar gaat de bonus vanzelf uit.
 - *Klaar vóór*: zoek de goedkoopste uren die klaar zijn vóór een tijd die je zelf kiest, bijvoorbeeld voor de auto of de vaatwasser.
 - Batterijvermogen in watt, met een sensor die je zelf kiest.
@@ -11,7 +11,7 @@
 **Verbeterd**
 - Het lettertype zit nu in de kaart. Er wordt niets meer van internet geladen.
 
-Voor de verdeling van de kosten zijn de sensoren *Afname vandaag* en *Teruglevering vandaag* in € nodig (Engels: *Electricity delivery costs today* en *Electricity production costs today*). Die staan in de integratie Zonneplan ONE standaard uit.
+Voor de uitgebreide tegels zijn de sensoren *Afname vandaag* en *Teruglevering vandaag* in € nodig (Engels: *Electricity delivery costs today* en *Electricity production costs today*). Die staan in de integratie Zonneplan ONE standaard uit, dus zet ze daar eerst aan.
 
 ## 1.1.3 (1 januari 2027)
 
