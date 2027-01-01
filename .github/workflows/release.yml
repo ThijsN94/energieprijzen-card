@@ -1,0 +1,32 @@
+name: Kaart aan release hangen
+
+# Hangt energieprijzen-card.js aan elke gepubliceerde release,
+# zodat GitHub de downloads telt.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Bestaande versie, bijvoorbeeld v1.1.1
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  bestand:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Bestand van deze versie ophalen
+        run: gh api "repos/$GH_REPO/contents/energieprijzen-card.js?ref=$TAG" -H "Accept: application/vnd.github.raw" > energieprijzen-card.js
+      - name: Controleren
+        run: |
+          node --check energieprijzen-card.js
+          grep -qF "EP_VERSION = '${TAG#v}'" energieprijzen-card.js
+      - name: Aan de release hangen
+        run: gh release upload "$TAG" energieprijzen-card.js --clobber
