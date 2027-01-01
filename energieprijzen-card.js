@@ -1,10 +1,10 @@
 /*!
- * energieprijzen-card 1.0.5
+ * energieprijzen-card 1.0.6
  * Onofficiële kaart voor Home Assistant: uur- en kwartierprijzen uit de integratie "zonneplan_one".
  * Leest alleen sensoren en schakelt niets. Niet gemaakt door of verbonden aan Zonneplan.
  * MIT-licentie - https://github.com/ThijsN94/energieprijzen-card
  */
-const EP_VERSION = '1.0.5';
+const EP_VERSION = '1.0.6';
 // Lettertype: Instrument Sans (SIL Open Font License 1.1); zonder internet valt de kaart terug op het lettertype van Home Assistant
 const EP_FONT = new FontFace('Energieprijzen Sans', 'url(https://cdn.jsdelivr.net/npm/@fontsource-variable/instrument-sans@6.0.1/files/instrument-sans-latin-wght-normal.woff2)', { weight: '400 700' });
 const EP_CTX = document.createElement('canvas').getContext('2d');
@@ -447,7 +447,7 @@ class EnergieprijzenCard extends HTMLElement {
     const hour = this._m === 'hour';
     const normal = Math.max(hour ? 14 : 19, view / (hour ? 22 : 17));
     const all = (items[items.length - 1].end - cur.t) / EP_HOUR + (hour ? 2 : 1.4) + 1;
-    const pxh = best ? Math.min(normal, view / all) : normal;
+    const pxh = Math.min(normal, view / all);
     const t0 = items[0].t;
     const last = items[items.length - 1].end;
     const tEnd = Math.max(last + 6 * EP_HOUR, t0);
@@ -485,7 +485,7 @@ class EnergieprijzenCard extends HTMLElement {
     const inBest = (i) => !best || (i.t >= best.t && i.end <= best.end);
     const mid = (i) => (x(i.t) + x(i.end)) / 2;
     if (hour) {
-      const bw = this._g.bw = Math.min(pxh * 0.46, 26);
+      const bw = this._g.bw = Math.min(Math.max(pxh * 0.46, Math.min(pxh * 0.72, 20 * u)), 26);
       const bar = (cx, p, fill, op = 1) => {
         const a = Math.min(y(p), y(0)), h = Math.max(1, Math.abs(y(p) - y(0)));
         return `<rect x="${cx - bw / 2}" y="${a}" width="${bw}" height="${h}" rx="${Math.min(3, h / 2)}" fill="${fill}" opacity="${op}"/>`;
@@ -584,7 +584,7 @@ class EnergieprijzenCard extends HTMLElement {
     const sc = $('.scroll'), keep = sc.scrollLeft;
     sc.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Stroomprijzen, nu ${epCt(cur.p)}">${s}</svg>`;
     // thuispositie: bij eerste keer, andere weergave, nieuwe breedte of nieuw uur/kwartier
-    const hk = [this._m, width, cur.t, this._block].join('|');
+    const hk = [this._m, width, cur.t, this._block, last].join('|');
     if (this._goBest || !this._home || this._hk !== hk) sc.scrollLeft = this._homeX;
     else sc.scrollLeft = keep;
     this._home = true; this._hk = hk; this._goBest = false;
