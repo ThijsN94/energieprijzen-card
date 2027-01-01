@@ -1,15 +1,15 @@
 /*!
- * energieprijzen-card 1.0.6
+ * energieprijzen-card 1.0.7
  * Onofficiële kaart voor Home Assistant: uur- en kwartierprijzen uit de integratie "zonneplan_one".
  * Leest alleen sensoren en schakelt niets. Niet gemaakt door of verbonden aan Zonneplan.
  * MIT-licentie - https://github.com/ThijsN94/energieprijzen-card
  */
-const EP_VERSION = '1.0.6';
+const EP_VERSION = '1.0.7';
 // Lettertype: Instrument Sans (SIL Open Font License 1.1); zonder internet valt de kaart terug op het lettertype van Home Assistant
 const EP_FONT = new FontFace('Energieprijzen Sans', 'url(https://cdn.jsdelivr.net/npm/@fontsource-variable/instrument-sans@6.0.1/files/instrument-sans-latin-wght-normal.woff2)', { weight: '400 700' });
 const EP_CTX = document.createElement('canvas').getContext('2d');
 const EP_HOUR = 3600000;
-const epCt = (v) => v.toFixed(2).replace('.', ',') + '\u00a0ct';
+const epCt = (v, d) => v.toFixed(d).replace(/^-(0([.]0+)?)$/, '$1').replace('.', ',') + '\u00a0ct';
 const epTime = (t) => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const epMidnight = (t, add = 0) => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + add); return d.getTime(); };
 const EP_BOLT = '<svg class="bolt" viewBox="0 0 48 80"><path d="M26 0 0 47h21v33l27-47H26z"/></svg>';
@@ -45,7 +45,7 @@ const EP_LEAF = '<svg class="leaf" viewBox="0 0 60 56"><path d="M2 1C30 3 52 14 
 class EnergieprijzenCard extends HTMLElement {
   setConfig(config) {
     // alleen ingevulde opties; de rest gaat via EP_ENTITIES
-    this._c = { title: 'Energieprijzen', show_ring: true, show_tiles: true, show_return: true, load_font: true };
+    this._c = { title: 'Energieprijzen', show_ring: true, show_tiles: true, show_return: true, load_font: true, decimals: 2 };
     for (const [k, v] of Object.entries(config || {})) if (v !== undefined && v !== null && v !== '') this._c[k] = v;
     this._found = {}; this._none = {};
     let mode = this._c.default_mode === 'quarter' ? 'quarter' : 'hour';
@@ -65,7 +65,7 @@ class EnergieprijzenCard extends HTMLElement {
 
   // nieuwe kaart: vul meteen in wat er gevonden is, zodat de velden in de editor niet leeg zijn
   static getStubConfig(hass) {
-    const c = { title: 'Energieprijzen', default_mode: 'hour' };
+    const c = { title: 'Energieprijzen', default_mode: 'hour', decimals: '2' };
     if (hass && hass.states) {
       const self = { _hass: hass, _c: {}, _found: {}, _none: {} };
       for (const k of ['hour_entity', 'quarter_entity', 'power_entity', 'cost_entity', 'usage_entity', 'solar_entity']) {
@@ -80,12 +80,13 @@ class EnergieprijzenCard extends HTMLElement {
     const ent = (name) => ({ name, selector: { entity: { domain: 'sensor' } } });
     const bool = (name) => ({ name, default: true, selector: { boolean: {} } });
     const labels = {
-      title: 'Titel boven de grafiek', default_mode: 'Weergave bij eerste gebruik', hour_entity: 'Uurprijzen (met forecast)',
+      decimals: 'Decimalen centen', title: 'Titel boven de grafiek', default_mode: 'Weergave bij eerste gebruik', hour_entity: 'Uurprijzen (met forecast)',
       quarter_entity: 'Kwartierprijzen (met forecast)', power_entity: 'Actueel vermogen (P1- of Zonneplan-meter)', cost_entity: 'Kosten vandaag',
       usage_entity: 'Stroomverbruik vandaag', solar_entity: 'Zonopbrengst vandaag', show_ring: 'Cirkel tonen', show_tiles: 'Tegels tonen',
       show_return: 'Terugleverprijs (geel) tonen', load_font: 'Lettertype van internet laden',
     };
     const helpers = {
+      decimals: 'Aantal cijfers achter de komma bij de prijzen.',
       default_mode: 'Daarna onthoudt elk apparaat je laatste keuze.',
       show_return: 'Alleen zichtbaar als de integratie een terugleverprijs geeft.',
       load_font: 'Uit: de kaart gebruikt het lettertype van Home Assistant.',
@@ -96,6 +97,7 @@ class EnergieprijzenCard extends HTMLElement {
       schema: [
         { name: 'title', selector: { text: {} } },
         { name: 'default_mode', selector: { select: { mode: 'dropdown', options: [{ value: 'hour', label: 'Per uur' }, { value: 'quarter', label: 'Per kwartier' }] } } },
+        { name: 'decimals', default: '2', selector: { select: { mode: 'dropdown', options: ['0', '1', '2'].map((value) => ({ value, label: value })) } } },
         ...['hour_entity', 'quarter_entity', 'power_entity', 'cost_entity', 'usage_entity', 'solar_entity'].map(ent),
         ...['show_ring', 'show_tiles', 'show_return', 'load_font'].map(bool),
       ],
@@ -103,6 +105,9 @@ class EnergieprijzenCard extends HTMLElement {
       computeHelper: (s) => helpers[s.name],
     };
   }
+
+  // prijs in centen met het gekozen aantal decimalen
+  _ct(v) { const d = Number(this._c.decimals); return epCt(v, d === 0 || d === 1 ? d : 2); }
 
   // sensor bij een optie: zelf gekozen, anders de eerste standaardsensor die bestaat, anders zoeken op forecast
   _id(k) {
@@ -147,11 +152,12 @@ class EnergieprijzenCard extends HTMLElement {
     requestAnimationFrame(() => this._toNow());
   }
 
-  // grafiek op nu zetten, of op het gekozen goedkoopste blok
-  _toNow(smooth = false) {
-    const sc = this.shadowRoot && this.shadowRoot.querySelector('.scroll');
-    if (!sc || this._homeX === undefined || this._sel !== null || Math.abs(sc.scrollLeft - this._homeX) < 2) return;
-    sc.scrollTo({ left: this._homeX, behavior: smooth ? 'smooth' : 'instant' });
+  // terug naar de gewone weergave, vanaf nu
+  _toNow() {
+    if (!this.shadowRoot || this._sel !== null) return;
+    if (this._past) { this._past = false; this._render(); }
+    const sc = this.shadowRoot.querySelector('.scroll');
+    if (this._homeX !== undefined && Math.abs(sc.scrollLeft - this._homeX) >= 2) sc.scrollLeft = this._homeX;
   }
   disconnectedCallback() { clearInterval(this._timer); if (this._ro) this._ro.disconnect(); if (this._io) this._io.disconnect();
     clearTimeout(this._idle);
@@ -215,6 +221,10 @@ class EnergieprijzenCard extends HTMLElement {
       .lay{position:absolute;inset:0 -12px 0 22px;overflow:hidden;pointer-events:none}
       .lay>*{position:absolute;left:0;top:0;will-change:transform}
       .vline{width:3.5px;margin-left:-1.75px;background:#808080;opacity:.4}
+      .arrow{position:absolute;left:-12px;width:38px;height:44px;min-height:0;padding:0;z-index:3;display:flex;align-items:center;justify-content:center;border-radius:12px}
+      .arrow svg{width:calc(24*var(--u));height:calc(42*var(--u));fill:none;stroke:var(--ep-sub);opacity:.7;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+      .arrow.back svg{transform:scaleX(-1)}
+      .seg button:disabled{opacity:.45;cursor:default}
       .veil{background:var(--primary-background-color,#f4f4f2);opacity:.45}
       .dot{width:7px;height:7px;margin:-5.5px 0 0 -5.5px;border:2px solid var(--ep-high);border-radius:50%;background:var(--card-background-color,#fff)}
       .d2{border-color:var(--ep-ret)}
@@ -232,7 +242,7 @@ class EnergieprijzenCard extends HTMLElement {
       .tip i{width:calc(20*var(--u));height:calc(36*var(--u));border-radius:calc(10*var(--u))}
       text.rel{opacity:.65}
       .axis{flex:0 0 22px}
-      .scroll{flex:1 1 0;margin-right:-12px;min-width:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none}
+      .scroll{flex:1 1 0;margin-right:-12px;min-width:0;overflow:hidden;touch-action:pan-y;scrollbar-width:none}
       .scroll::-webkit-scrollbar{display:none}
       svg{display:block}
       .axis svg{overflow:visible}
@@ -265,7 +275,7 @@ class EnergieprijzenCard extends HTMLElement {
       </div></div></div>
       <div class="head"><h2 class="title"></h2><div class="pills"><div class="pill back"><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg><span class="ret"></span></div><div class="pill">${EP_BOLT}<span class="now"></span></div></div></div>
       <div class="err" hidden></div>
-      <div class="body"><div class="chart"><div class="axis"></div><div class="scroll"></div><div class="lay"><div class="veil"></div><div class="vline"></div><div class="dot d1"></div><div class="dot d2"></div></div><div class="tip"></div></div>
+      <div class="body"><div class="chart"><div class="axis"></div><div class="scroll"></div><div class="lay"><div class="veil"></div><div class="vline"></div><div class="dot d1"></div><div class="dot d2"></div></div><div class="tip"></div><button class="arrow"><svg viewBox="0 0 8 14"><path d="M7 1 1 7l6 6"/></svg></button></div>
       <div class="lbl">Vind de goedkoopste reeks uren</div>
       <div class="row"><div class="seg">${[0, 1, 2, 3, 4, 6].map((n) => `<button data-n="${n}">${n || 'Alle'}</button>`).join('')}</div>
       <button class="mode"></button></div><div class="best" hidden></div></div></ha-card>`;
@@ -282,7 +292,7 @@ class EnergieprijzenCard extends HTMLElement {
       try { localStorage.setItem('energieprijzen-mode', this._mode); } catch (e) { /* geen opslag */ }
       this._sel = null; this._home = false; this._render();
     });
-    // aanraken toont de prijs onder je vinger, loslaten verbergt hem; snel vegen schuift de grafiek
+    // aanraken toont de prijs onder je vinger, loslaten verbergt hem; omhoog of omlaag vegen scrollt de pagina
     const sc = $('.scroll');
     const at = (cx) => {
       if (!this._g) return null;
@@ -294,26 +304,29 @@ class EnergieprijzenCard extends HTMLElement {
     let raf = 0, lastX = 0;
     const follow = (cx) => { lastX = cx; if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (lock) { const t = at(lastX); if (t !== null) show(t); } }); };
     let start = null, lock = false, t1 = 0;
-    const stop = () => { clearTimeout(t1); start = null; lock = false; show(null); };
+    const stop = () => { clearTimeout(t1); start = null; lock = false; show(null); idle(); };
+    const grab = (cx) => { clearTimeout(t1); lock = true; const t = at(cx); if (t !== null) show(t); };
     sc.addEventListener('touchstart', (ev) => {
       if (ev.touches.length > 1) { stop(); return; }
       const p = ev.touches[0];
-      start = { x: p.clientX, y: p.clientY, t: ev.timeStamp };
-      t1 = setTimeout(() => show(at(start.x)), 50);
+      start = { x: p.clientX, y: p.clientY };
+      t1 = setTimeout(() => grab(start.x), 70);
     }, { passive: true });
     sc.addEventListener('touchmove', (ev) => {
       if (!start) return;
-      const p = ev.touches[0];
-      // tijd van de aanraking zelf telt, zodat een drukke telefoon een veeg niet voor vasthouden aanziet
-      if (!lock && ev.timeStamp - start.t > 130) lock = true;
-      if (lock) {
-        if (ev.cancelable) ev.preventDefault();
-        follow(p.clientX);
-      } else if (Math.hypot(p.clientX - start.x, p.clientY - start.y) > 8) stop();
-    }, { passive: false });
-    // na vegen: 30 seconden met rust gelaten, dan vanzelf terug naar nu
-    const idle = () => { clearTimeout(this._idle); this._idle = setTimeout(() => (this._sel !== null ? idle() : this._toNow(true)), 30000); };
-    sc.addEventListener('scroll', idle, { passive: true });
+      const p = ev.touches[0], dx = Math.abs(p.clientX - start.x), dy = Math.abs(p.clientY - start.y);
+      if (lock) follow(p.clientX);
+      else if (dx > 4 && dx > dy) grab(p.clientX);
+      else if (dy > 8) stop();
+    }, { passive: true });
+    // pijltje: wissel tussen vanaf nu en terugkijken; na een minuut vanzelf terug
+    const idle = () => { clearTimeout(this._idle); if (this._past) this._idle = setTimeout(() => (this._sel !== null ? idle() : this._toNow()), 60000); };
+    $('.arrow').addEventListener('click', () => {
+      this._past = !this._past; this._sel = null;
+      if (this._past) this._block = 0;
+      this._render(); idle();
+      sc.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+    });
     sc.addEventListener('touchend', stop);
     sc.addEventListener('touchcancel', stop);
     sc.addEventListener('contextmenu', (ev) => ev.preventDefault());
@@ -402,7 +415,7 @@ class EnergieprijzenCard extends HTMLElement {
     const entity = this._id(this._m + '_entity');
     $('.mode').style.display = view0.both ? '' : 'none';
     const now = Date.now();
-    const key = [this._m, this._block, width, Math.floor(now / (EP_HOUR / 4))].join('|');
+    const key = [this._m, this._block, !!this._past, width, Math.floor(now / (EP_HOUR / 4))].join('|');
     const st = this._hass.states[entity], sq = this._hass.states[this._id('quarter_entity')];
     if (key === this._key && st === this._st && sq === this._sq) return;
     this._key = key; this._st = st; this._sq = sq;
@@ -411,18 +424,29 @@ class EnergieprijzenCard extends HTMLElement {
     const textW = (t) => { EP_CTX.font = `600 ${40 * u}px ${getComputedStyle($('ha-card')).fontFamily}`; return EP_CTX.measureText(t).width; };
 
     $('.title').textContent = this._c.title;
-    const items = this._items(entity);
+    const every = this._items(entity);
+    let items = every;
     const cur = items.find((i) => now >= i.t && now < i.end);
     $('.err').hidden = !!cur; $('.body').hidden = !cur; $('.pills').style.display = cur ? '' : 'none';
     if (!cur) { $('.err').textContent = entity ? 'Geen actuele prijzen gevonden in ' + entity + '.' : 'Geen sensor met prijzen gevonden. Kies hem in de instellingen van deze kaart.'; return; }
-    $('.now').textContent = epCt(cur.p);
+    $('.now').textContent = this._ct(cur.p);
     this._returns(items);
     $('.back').style.display = cur.r === null ? 'none' : '';
-    $('.ret').textContent = cur.r === null ? '' : epCt(cur.r);
+    $('.ret').textContent = cur.r === null ? '' : this._ct(cur.r);
     $('.mode').textContent = this._m === 'hour' ? 'Per uur' : 'Per kwartier';
     $('.mode').setAttribute('aria-label', 'Wissel tussen uur- en kwartierprijzen');
     this.shadowRoot.querySelectorAll('[data-n]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.n) === this._block)));
 
+    const ahead = every.filter((i) => i.t >= cur.t);
+    // terugkijken: 22 uur terug en 16 uur vooruit
+    const back = Math.min(22, (cur.t - every[0].t) / EP_HOUR);
+    $('.arrow').style.display = back >= 3 ? '' : 'none';
+    const past = !!this._past && back >= 3;
+    if (past) items = every.filter((i) => i.t < cur.t + 16.25 * EP_HOUR);
+    const cut = items.length < every.length;
+    $('.arrow').classList.toggle('back', past);
+    $('.arrow').setAttribute('aria-label', past ? 'Terug naar nu' : 'Eerdere uren bekijken');
+    this.shadowRoot.querySelectorAll('[data-n]').forEach((b) => { b.disabled = past; });
     const future = items.filter((i) => i.t >= cur.t);
     const best = this._best(future);
     const el = $('.best');
@@ -447,16 +471,17 @@ class EnergieprijzenCard extends HTMLElement {
     const hour = this._m === 'hour';
     const normal = Math.max(hour ? 14 : 19, view / (hour ? 22 : 17));
     const all = (items[items.length - 1].end - cur.t) / EP_HOUR + (hour ? 2 : 1.4) + 1;
-    const pxh = Math.min(normal, view / all);
+    const pxh = past ? view / (back + (items[items.length - 1].end - cur.t) / EP_HOUR + 1.5) : Math.min(normal, view / all);
     const t0 = items[0].t;
     const last = items[items.length - 1].end;
-    const tEnd = Math.max(last + 6 * EP_HOUR, t0);
+    const tEnd = last + (past ? 2 : 6) * EP_HOUR;
     const x = (t) => ((t - t0) / EP_HOUR) * pxh;
     const W = Math.ceil(x(tEnd));
     this._g = { t0, pxh, items, x, y, hour, bot, width, cur };
 
     const step = hi - lo > 60 ? 20 : 10;
     let axis = '', s = '', hrs = '', rels = '';
+    const edge = Math.max(0, past ? x(cur.t - back * EP_HOUR) : x(cur.t) - pxh * (hour ? 2 : 1.4)); // linkerrand in beeld
     for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
       axis += `<text x="18" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
       s += `<line class="grid" x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}"/>`;
@@ -471,7 +496,7 @@ class EnergieprijzenCard extends HTMLElement {
       const h = new Date(t).getHours();
       const tx = x(t) + (hour ? pxh / 2 : 0);
       if (!hour || h % 3 === 0) s += `<line class="grid" x1="${tx}" x2="${tx}" y1="${bot + 2}" y2="${bot + (h % 3 ? 6 : 9)}"/>`;
-      if (h % 3 === 0 && tx > 8) hrs += `<text x="${tx}" y="${base + 26}" text-anchor="middle">${String(h).padStart(2, '0')}</text>`;
+      if (h % 3 === 0 && tx > edge + 8) hrs += `<text x="${tx}" y="${base + 26}" text-anchor="middle">${String(h).padStart(2, '0')}</text>`;
     }
 
     const h0 = Math.floor(cur.t / EP_HOUR) * EP_HOUR;
@@ -481,7 +506,7 @@ class EnergieprijzenCard extends HTMLElement {
     }
     s += `<g class="hrs">${hrs}</g><g class="rels">${rels}</g>`;
 
-    const mean = this._g.mean = future.reduce((a, i) => a + i.p, 0) / future.length;
+    const mean = this._g.mean = ahead.reduce((a, i) => a + i.p, 0) / ahead.length;
     const inBest = (i) => !best || (i.t >= best.t && i.end <= best.end);
     const mid = (i) => (x(i.t) + x(i.end)) / 2;
     if (hour) {
@@ -500,7 +525,7 @@ class EnergieprijzenCard extends HTMLElement {
           if (i.p < 0 && i.r < i.p) s += bar(mid(i), i.p, 'var(--ep-' + (gray ? 'past' : 'low') + ')');
         }
       }
-      for (let t = last; t < tEnd; t += EP_HOUR) s += bar(x(t) + pxh / 2, 15.5, 'var(--ep-none)');
+      if (!cut) for (let t = last; t < tEnd; t += EP_HOUR) s += bar(x(t) + pxh / 2, 15.5, 'var(--ep-none)');
     } else {
       const line = (arr) => arr.map((i, n) => `${n ? 'L' : 'M'}${x(i.t)} ${y(i.p)}L${x(i.end)} ${y(i.p)}`).join('');
       // vlak tussen twee traplijnen, zodat geel en groen op elkaar aansluiten zonder overlap
@@ -532,7 +557,7 @@ class EnergieprijzenCard extends HTMLElement {
 
     if (hour) { const cx = mid(cur), ty = y(Math.max(cur.p, 0)) - 3; s += `<path class="tri" d="M${cx - 5} ${ty - 8}h10l-5 8z"/>`; }
 
-    const home = x(cur.t) - pxh * (hour ? 2 : 1.4);
+    const home = past ? x(cur.t - back * EP_HOUR) : x(cur.t) - pxh * (hour ? 2 : 1.4);
     const max = Math.max(0, W - view);
     const aim = this._block && best ? Math.min(Math.max(x(best.end) + pxh - view, home), x(best.t) - pxh) : home;
     this._homeX = Math.round(Math.min(Math.max(aim, 0), max));
@@ -542,8 +567,8 @@ class EnergieprijzenCard extends HTMLElement {
       const won = future.filter(inBest), rs = won.filter((i) => i.r !== null);
       const min = Math.floor((best.t - now) / 60000);
       const wait = min < 0 ? 'nu' : min < 60 ? `+${min} min` : `+${Math.floor(min / 60)} uur`;
-      const text = `${epTime(best.t)} tot ${epTime(best.end)} uur · ${wait} · ${epCt(best.avg)}`;
-      const back = rs.length === won.length ? epCt(rs.reduce((q, i) => q + i.r, 0) / rs.length) : '';
+      const text = `${epTime(best.t)} tot ${epTime(best.end)} uur · ${wait} · ${this._ct(best.avg)}`;
+      const back = rs.length === won.length ? this._ct(rs.reduce((q, i) => q + i.r, 0) / rs.length) : '';
       EP_CTX.font = `500 ${45 * u}px ${getComputedStyle($('ha-card')).fontFamily}`;
       const tw = EP_CTX.measureText(text).width, rw = back ? EP_CTX.measureText(back).width + 52 * u : 0;
       const pad = 32 * u, bwid = tw + rw + 2 * pad, bh = 99 * u;
@@ -561,7 +586,7 @@ class EnergieprijzenCard extends HTMLElement {
     const placed = [];
     const bubble = (i, text) => {
       // groen = prijs, geel eronder = terugleververgoeding
-      const rows = [[text, '']].concat(i.r === null ? [] : [[epCt(i.r), 'back']]);
+      const rows = [[text, '']].concat(i.r === null ? [] : [[this._ct(i.r), 'back']]);
       const bh = Math.round(79 * u), pad = 54 * u;
       const w = Math.max(...rows.map((l) => textW(l[0]))) + pad, h = rows.length * (bh + 3) - 3, cx = mid(i), py = y(Math.max(i.p, 0));
       const bx = Math.min(Math.max(cx - w / 2, 1), W - w - 1);
@@ -577,14 +602,15 @@ class EnergieprijzenCard extends HTMLElement {
     };
     if (!this._block) {
       const mn = future.reduce((a, b) => (b.p < a.p ? b : a)), mx = future.reduce((a, b) => (b.p > a.p ? b : a));
-      s += bubble(mn, epCt(mn.p));
-      if (mx !== mn) s += bubble(mx, epCt(mx.p));
+      s += bubble(mn, this._ct(mn.p));
+      if (mx !== mn) s += bubble(mx, this._ct(mx.p));
     }
 
     const sc = $('.scroll'), keep = sc.scrollLeft;
-    sc.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Stroomprijzen, nu ${epCt(cur.p)}">${s}</svg>`;
+    sc.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Stroomprijzen, nu ${this._ct(cur.p)}">${s}</svg>`;
     // thuispositie: bij eerste keer, andere weergave, nieuwe breedte of nieuw uur/kwartier
-    const hk = [this._m, width, cur.t, this._block, last].join('|');
+    $('.arrow').style.top = base - 1 + 'px';
+    const hk = [this._m, past, width, cur.t, this._block, last].join('|');
     if (this._goBest || !this._home || this._hk !== hk) sc.scrollLeft = this._homeX;
     else sc.scrollLeft = keep;
     this._home = true; this._hk = hk; this._goBest = false;
@@ -610,7 +636,7 @@ class EnergieprijzenCard extends HTMLElement {
     put('.d2', px, g.y(sel.r || 0)).style.display = g.hour || sel.r === null ? 'none' : '';
     const m = Math.round((sel.t - g.cur.t) / 60000), am = Math.abs(m);
     const dur = am < 60 ? am + 'm' : Math.floor(am / 60) + 'u';
-    const dot = (c, p) => `<span><i style="background:var(${c})"></i>${epCt(p)}</span>`;
+    const dot = (c, p) => `<span><i style="background:var(${c})"></i>${this._ct(p)}</span>`;
     const tip = $('.tip');
     tip.innerHTML = `<b style="font-weight:500">${epTime(sel.t)}</b><span>${m === 0 ? 'nu' : m > 0 ? 'over ' + dur : dur + ' geleden'}</span>`
       + dot(sel.t < g.cur.t ? '--ep-past' : sel.p > g.mean ? '--ep-high' : '--ep-low', sel.p) + (sel.r === null ? '' : dot('--ep-ret', sel.r));

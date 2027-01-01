@@ -14,7 +14,7 @@ Kaart voor Home Assistant met je dynamische stroomprijzen per uur en per kwartie
 - **Geel:** de terugleverprijs. Het groene stuk erboven is wat je per kWh bespaart door je zonnestroom zelf te gebruiken.
 - Wisselen tussen uur- en kwartierprijzen. Zodra de prijzen van morgen bekend zijn, past de hele periode in beeld.
 - De goedkoopste 1, 2, 3, 4 of 6 uur achter elkaar.
-- Vinger op de grafiek houden en schuiven om prijzen af te lezen, vegen om eerdere of latere uren te zien. De grafiek gaat daarna vanzelf terug naar nu.
+- Vinger op de grafiek en schuiven om prijzen af te lezen. Het pijltje linksonder toont de afgelopen 22 uur.
 - Cirkel met je actuele vermogen en het aandeel groene stroom, die sneller draait als je meer verbruikt, en tegels met kosten, verbruik en zonopbrengst van vandaag.
 - Negatieve prijzen, licht en donker thema, telefoon en computer.
 
@@ -40,7 +40,7 @@ De kaart leest alleen sensoren en schakelt niets.
 **Handmatig**
 
 1. Zet `energieprijzen-card.js` in de map `www` van Home Assistant.
-2. Voeg bij *Instellingen > Dashboards > Bronnen* `/local/energieprijzen-card.js?v=1.0.6` toe als JavaScript-module. Verhoog het nummer bij elke update.
+2. Voeg bij *Instellingen > Dashboards > Bronnen* `/local/energieprijzen-card.js?v=1.0.7` toe als JavaScript-module. Verhoog het nummer bij elke update.
 
 ## Gebruiken
 
@@ -58,6 +58,7 @@ Alles is optioneel en ook in te stellen in de visuele editor.
 |---|---|---|
 | `title` | `Energieprijzen` | Titel boven de grafiek |
 | `default_mode` | `hour` | `hour` of `quarter`; daarna onthoudt elk apparaat je laatste keuze |
+| `decimals` | `2` | Cijfers achter de komma bij prijzen in centen: `0`, `1` of `2` |
 | `hour_entity` | `sensor.zonneplan_current_hourly_electricity_tariff` | Uurprijzen, met `forecast` |
 | `quarter_entity` | `sensor.zonneplan_current_quarter_hourly_electricity_tariff` | Kwartierprijzen, met `forecast` |
 | `power_entity` | `sensor.p1_meter_power`, anders de Zonneplan-meter | Vermogen in W of kW, negatief is terugleveren |
