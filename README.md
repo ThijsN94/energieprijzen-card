@@ -26,6 +26,12 @@ Kaart voor Home Assistant met je dynamische stroomprijzen per uur en per kwartie
 
 De kaart leest alleen sensoren en schakelt niets.
 
+### Standaard en uitgebreide tegels
+
+![Links de standaard tegels, rechts de uitgebreide tegels](images/tegels.png)
+
+*Uitgebreide tegels* zet je aan in de instellingen van de kaart. Zet daarvoor eerst in Zonneplan ONE de sensoren *Afname vandaag* en *Teruglevering vandaag* (beide in €) aan; die staan standaard uit. De waarden op het plaatje zijn voorbeelden.
+
 ## Nodig
 
 - De integratie [Zonneplan ONE](https://github.com/fsaris/home-assistant-zonneplan-one) van fsaris, met een energiecontract bij Zonneplan. Getest met versie 2026.12.2. De gele laag heeft `return_price` in de kwartierforecast nodig; ontbreekt die, dan zie je alleen groen.
