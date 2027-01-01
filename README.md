@@ -15,7 +15,7 @@ Kaart voor Home Assistant met je dynamische stroomprijzen per uur en per kwartie
 - Wisselen tussen uur- en kwartierprijzen.
 - De goedkoopste 1, 2, 3, 4 of 6 uur achter elkaar.
 - Vinger op de grafiek houden en schuiven om prijzen af te lezen, vegen om eerdere of latere uren te zien. De grafiek gaat daarna vanzelf terug naar nu.
-- Cirkel met je actuele vermogen en het aandeel groene stroom, en tegels met kosten, verbruik en zonopbrengst van vandaag.
+- Cirkel met je actuele vermogen en het aandeel groene stroom, die sneller draait als je meer verbruikt, en tegels met kosten, verbruik en zonopbrengst van vandaag.
 - Negatieve prijzen, licht en donker thema, telefoon en computer.
 
 De kaart leest alleen sensoren en schakelt niets.
@@ -40,7 +40,7 @@ De kaart leest alleen sensoren en schakelt niets.
 **Handmatig**
 
 1. Zet `energieprijzen-card.js` in de map `www` van Home Assistant.
-2. Voeg bij *Instellingen > Dashboards > Bronnen* `/local/energieprijzen-card.js?v=1.0.3` toe als JavaScript-module. Verhoog het nummer bij elke update.
+2. Voeg bij *Instellingen > Dashboards > Bronnen* `/local/energieprijzen-card.js?v=1.0.4` toe als JavaScript-module. Verhoog het nummer bij elke update.
 
 ## Gebruiken
 

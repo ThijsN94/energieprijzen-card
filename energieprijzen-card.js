@@ -1,10 +1,10 @@
 /*!
- * energieprijzen-card 1.0.3
+ * energieprijzen-card 1.0.4
  * Onofficiële kaart voor Home Assistant: uur- en kwartierprijzen uit de integratie "zonneplan_one".
  * Leest alleen sensoren en schakelt niets. Niet gemaakt door of verbonden aan Zonneplan.
  * MIT-licentie - https://github.com/ThijsN94/energieprijzen-card
  */
-const EP_VERSION = '1.0.3';
+const EP_VERSION = '1.0.4';
 // Lettertype: Instrument Sans (SIL Open Font License 1.1); zonder internet valt de kaart terug op het lettertype van Home Assistant
 const EP_FONT = new FontFace('Energieprijzen Sans', 'url(https://cdn.jsdelivr.net/npm/@fontsource-variable/instrument-sans@6.0.1/files/instrument-sans-latin-wght-normal.woff2)', { weight: '400 700' });
 const EP_CTX = document.createElement('canvas').getContext('2d');
@@ -24,6 +24,10 @@ const EP_ENTITIES = {
   usage_entity: ['sensor.zonneplan_electricity_consumption_today'],
   solar_entity: ['sensor.zonneplan_yield_today'],
 };
+// tempo van de ring (en het knipperen) in graden per seconde, gemeten aan de app: 727 W = 82, 2385 W = 251
+const EP_SPIN = 250; // basissnelheid in de CSS (1,44 s per rondje)
+const epSpeed = (w) => Math.min(500, Math.max(12, 7.4 + 0.1023 * Math.abs(w)));
+
 // vast kenmerk (translation_key) in de integratie: zo vinden we een sensor ook als hij anders heet
 const EP_KEYS = {
   hour_entity: 'current_hourly_electricity_tariff', quarter_entity: 'current_quarter_hourly_electricity_tariff', power_entity: 'electricity_average',
@@ -327,6 +331,12 @@ class EnergieprijzenCard extends HTMLElement {
     set('.dt', w !== null && w < 0 ? 'Teruglevering' : 'Stroomverbruik');
     const ring = this.shadowRoot.querySelector('.ring').classList;
     ring.toggle('out', w !== null && w < 0);
+    // tempo bijstellen zonder dat de ring verspringt
+    const rate = w === null ? 0.3 : epSpeed(w) / EP_SPIN;
+    for (const q of ['.arcs', '.flash']) {
+      const an = this.shadowRoot.querySelector(q).getAnimations()[0];
+      if (an && Math.abs(an.playbackRate - rate) > 0.01) an.updatePlaybackRate(rate);
+    }
     // aandeel groen: de uurwaarde, zoals in de app; anders de losse sensor
     const t = Date.now(), fc = this._hass.states[this._id('hour_entity')] || this._hass.states[this._id('quarter_entity')];
     const hr = ((fc && fc.attributes.forecast) || []).find((e) => e.sustainability_score && t >= new Date(e.start_date).getTime() && t < new Date(e.end_date).getTime());
