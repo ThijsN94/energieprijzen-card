@@ -23,7 +23,11 @@ De kaart leest alleen sensoren en schakelt niets.
 ## Nodig
 
 - De integratie [Zonneplan ONE](https://github.com/fsaris/home-assistant-zonneplan-one) van fsaris, met een energiecontract bij Zonneplan. Getest met versie 2026.12.2. De gele laag heeft `return_price` in de kwartierforecast nodig; ontbreekt die, dan zie je alleen groen.
-- Voor het actuele vermogen: een sensor in watt, bijvoorbeeld van een P1-meter.
+- Voor het actuele vermogen in de cirkel een van deze twee:
+  - **je eigen P1-meter** in Home Assistant, bijvoorbeeld van HomeWizard: bijna live
+  - **de meter van Zonneplan** (Connect): ververst ongeveer elke 5 minuten
+
+  Heb je geen van beide, dan werkt de rest gewoon.
 
 ## Installeren
 
@@ -36,7 +40,7 @@ De kaart leest alleen sensoren en schakelt niets.
 **Handmatig**
 
 1. Zet `energieprijzen-card.js` in de map `www` van Home Assistant.
-2. Voeg bij *Instellingen > Dashboards > Bronnen* `/local/energieprijzen-card.js?v=1.0.2` toe als JavaScript-module. Verhoog het nummer bij elke update.
+2. Voeg bij *Instellingen > Dashboards > Bronnen* `/local/energieprijzen-card.js?v=1.0.3` toe als JavaScript-module. Verhoog het nummer bij elke update.
 
 ## Gebruiken
 
@@ -56,7 +60,7 @@ Alles is optioneel en ook in te stellen in de visuele editor.
 | `default_mode` | `hour` | `hour` of `quarter`; daarna onthoudt elk apparaat je laatste keuze |
 | `hour_entity` | `sensor.zonneplan_current_hourly_electricity_tariff` | Uurprijzen, met `forecast` |
 | `quarter_entity` | `sensor.zonneplan_current_quarter_hourly_electricity_tariff` | Kwartierprijzen, met `forecast` |
-| `power_entity` | eerste die bestaat: `sensor.p1_meter_power`, `sensor.connect_energiemeter_electricity_average`, `sensor.zonneplan_current_usage` | Vermogen in watt, negatief is terugleveren |
+| `power_entity` | `sensor.p1_meter_power`, anders de Zonneplan-meter | Vermogen in W of kW, negatief is terugleveren |
 | `cost_entity` | `sensor.zonneplan_total_costs_today` | Kosten vandaag |
 | `usage_entity` | `sensor.zonneplan_electricity_consumption_today` | Verbruik vandaag |
 | `solar_entity` | `sensor.zonneplan_yield_today` | Zonopbrengst vandaag |
@@ -65,7 +69,7 @@ Alles is optioneel en ook in te stellen in de visuele editor.
 | `show_return` | `true` | Terugleverprijs (geel) tonen |
 | `load_font` | `true` | Lettertype van internet laden |
 
-Sensoren die niet bestaan, worden verborgen. Wil je een onderdeel zelf weglaten, zet de optie dan op `false`, bijvoorbeeld `solar_entity: false`.
+Heten je Zonneplan-sensoren anders, dan herkent de kaart ze aan de integratie. Een P1-meter met een andere naam kies je zelf bij `power_entity`. Sensoren die niet bestaan, worden verborgen. Wil je een onderdeel zelf weglaten, zet de optie dan op `false`, bijvoorbeeld `solar_entity: false`.
 
 ## Goed om te weten
 

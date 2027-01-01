@@ -1,10 +1,10 @@
 /*!
- * energieprijzen-card 1.0.2
+ * energieprijzen-card 1.0.3
  * Onofficiële kaart voor Home Assistant: uur- en kwartierprijzen uit de integratie "zonneplan_one".
  * Leest alleen sensoren en schakelt niets. Niet gemaakt door of verbonden aan Zonneplan.
  * MIT-licentie - https://github.com/ThijsN94/energieprijzen-card
  */
-const EP_VERSION = '1.0.2';
+const EP_VERSION = '1.0.3';
 // Lettertype: Instrument Sans (SIL Open Font License 1.1); zonder internet valt de kaart terug op het lettertype van Home Assistant
 const EP_FONT = new FontFace('Energieprijzen Sans', 'url(https://cdn.jsdelivr.net/npm/@fontsource-variable/instrument-sans@6.0.1/files/instrument-sans-latin-wght-normal.woff2)', { weight: '400 700' });
 const EP_CTX = document.createElement('canvas').getContext('2d');
@@ -18,11 +18,16 @@ const EP_BOLT = '<svg class="bolt" viewBox="0 0 48 80"><path d="M26 0 0 47h21v33
 const EP_ENTITIES = {
   hour_entity: ['sensor.zonneplan_current_hourly_electricity_tariff'],
   quarter_entity: ['sensor.zonneplan_current_quarter_hourly_electricity_tariff'],
-  power_entity: ['sensor.p1_meter_power', 'sensor.connect_energiemeter_electricity_average', 'sensor.zonneplan_current_usage'],
+  power_entity: ['sensor.p1_meter_power', 'sensor.connect_energiemeter_electricity_average'],
   green_entity: ['sensor.zonneplan_sustainability_score'],
   cost_entity: ['sensor.zonneplan_total_costs_today'],
   usage_entity: ['sensor.zonneplan_electricity_consumption_today'],
   solar_entity: ['sensor.zonneplan_yield_today'],
+};
+// vast kenmerk (translation_key) in de integratie: zo vinden we een sensor ook als hij anders heet
+const EP_KEYS = {
+  hour_entity: 'current_hourly_electricity_tariff', quarter_entity: 'current_quarter_hourly_electricity_tariff', power_entity: 'electricity_average',
+  cost_entity: 'total_costs_today', usage_entity: 'electricity_consumption_today', solar_entity: 'yield_today',
 };
 // duur van de eerste stap in een prijsforecast, of 0 als het er geen is
 const epStep = (st) => {
@@ -38,7 +43,7 @@ class EnergieprijzenCard extends HTMLElement {
     // alleen ingevulde opties; de rest gaat via EP_ENTITIES
     this._c = { title: 'Energieprijzen', show_ring: true, show_tiles: true, show_return: true, load_font: true };
     for (const [k, v] of Object.entries(config || {})) if (v !== undefined && v !== null && v !== '') this._c[k] = v;
-    this._found = {};
+    this._found = {}; this._none = {};
     let mode = this._c.default_mode === 'quarter' ? 'quarter' : 'hour';
     try { mode = localStorage.getItem('energieprijzen-mode') || mode; } catch (e) { /* geen opslag */ }
     this._mode = mode === 'quarter' ? 'quarter' : 'hour';
@@ -58,7 +63,7 @@ class EnergieprijzenCard extends HTMLElement {
   static getStubConfig(hass) {
     const c = { title: 'Energieprijzen', default_mode: 'hour' };
     if (hass && hass.states) {
-      const self = { _hass: hass, _c: {}, _found: {} };
+      const self = { _hass: hass, _c: {}, _found: {}, _none: {} };
       for (const k of ['hour_entity', 'quarter_entity', 'power_entity', 'cost_entity', 'usage_entity', 'solar_entity']) {
         const id = EnergieprijzenCard.prototype._id.call(self, k);
         if (id) c[k] = id;
@@ -72,7 +77,7 @@ class EnergieprijzenCard extends HTMLElement {
     const bool = (name) => ({ name, default: true, selector: { boolean: {} } });
     const labels = {
       title: 'Titel boven de grafiek', default_mode: 'Weergave bij eerste gebruik', hour_entity: 'Uurprijzen (met forecast)',
-      quarter_entity: 'Kwartierprijzen (met forecast)', power_entity: 'Actueel vermogen in watt (P1-meter)', cost_entity: 'Kosten vandaag',
+      quarter_entity: 'Kwartierprijzen (met forecast)', power_entity: 'Actueel vermogen (P1- of Zonneplan-meter)', cost_entity: 'Kosten vandaag',
       usage_entity: 'Stroomverbruik vandaag', solar_entity: 'Zonopbrengst vandaag', show_ring: 'Cirkel tonen', show_tiles: 'Tegels tonen',
       show_return: 'Terugleverprijs (geel) tonen', load_font: 'Lettertype van internet laden',
     };
@@ -82,6 +87,7 @@ class EnergieprijzenCard extends HTMLElement {
       load_font: 'Uit: de kaart gebruikt het lettertype van Home Assistant.',
     };
     for (const k of Object.keys(EP_ENTITIES)) helpers[k] = 'Leeg = automatisch: ' + EP_ENTITIES[k][0];
+    helpers.power_entity = 'Leeg = automatisch: sensor.p1_meter_power, anders de Zonneplan-meter (ververst ongeveer elke 5 minuten).';
     return {
       schema: [
         { name: 'title', selector: { text: {} } },
@@ -100,10 +106,17 @@ class EnergieprijzenCard extends HTMLElement {
     if (this._c[k] !== undefined) return this._c[k] || null;
     const hit = (EP_ENTITIES[k] || []).find((e) => S[e]);
     if (hit) return hit;
-    if (k !== 'hour_entity' && k !== 'quarter_entity') return null;
     if (this._found[k] && S[this._found[k]]) return this._found[k];
-    const want = k === 'hour_entity' ? EP_HOUR : EP_HOUR / 4;
-    this._found[k] = Object.keys(S).find((e) => e.startsWith('sensor.') && epStep(S[e]) === want) || null;
+    // niets gevonden? dan pas na 30 seconden weer zoeken
+    if (this._none[k] && Date.now() - this._none[k] < 30000) return null;
+    const reg = Object.values(this._hass.entities || {});
+    let id = (reg.find((e) => e.platform === 'zonneplan_one' && e.translation_key === EP_KEYS[k] && S[e.entity_id]) || {}).entity_id;
+    if (!id && (k === 'hour_entity' || k === 'quarter_entity')) {
+      const want = k === 'hour_entity' ? EP_HOUR : EP_HOUR / 4;
+      id = Object.keys(S).find((e) => e.startsWith('sensor.') && epStep(S[e]) === want);
+    }
+    this._found[k] = id || null;
+    this._none[k] = id ? 0 : Date.now();
     return this._found[k];
   }
 
@@ -308,7 +321,8 @@ class EnergieprijzenCard extends HTMLElement {
     const set = (q, t) => { const e = this.shadowRoot.querySelector(q); if (e.textContent !== t) e.textContent = t; };
     const nl = (n, d) => n.toLocaleString('nl-NL', { minimumFractionDigits: d, maximumFractionDigits: d });
     const kwh = (n) => (n === null ? '–' : nl(n, Math.abs(n) < 1 ? 2 : 1) + '\u00a0kWh');
-    const w = val('power_entity'), cost = val('cost_entity');
+    const ps = this._hass.states[this._id('power_entity')], kw = ps && ps.attributes && ps.attributes.unit_of_measurement === 'kW';
+    const pw = val('power_entity'), w = pw === null ? null : pw * (kw ? 1000 : 1), cost = val('cost_entity');
     set('.w', w === null ? '–' : Math.abs(Math.round(w)) + ' watt');
     set('.dt', w !== null && w < 0 ? 'Teruglevering' : 'Stroomverbruik');
     const ring = this.shadowRoot.querySelector('.ring').classList;
