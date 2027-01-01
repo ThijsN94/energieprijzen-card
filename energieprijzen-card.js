@@ -1,10 +1,10 @@
 /*!
- * energieprijzen-card 1.0.8
+ * energieprijzen-card 1.1.0
  * Onofficiële kaart voor Home Assistant: uur- en kwartierprijzen uit de integratie "zonneplan_one".
  * Leest alleen sensoren en schakelt niets. Niet gemaakt door of verbonden aan Zonneplan.
  * MIT-licentie - https://github.com/ThijsN94/energieprijzen-card
  */
-const EP_VERSION = '1.0.8';
+const EP_VERSION = '1.1.0';
 // Lettertype: Instrument Sans (SIL Open Font License 1.1); zonder internet valt de kaart terug op het lettertype van Home Assistant
 const EP_FONT = new FontFace('Energieprijzen Sans', 'url(https://cdn.jsdelivr.net/npm/@fontsource-variable/instrument-sans@6.0.1/files/instrument-sans-latin-wght-normal.woff2)', { weight: '400 700' });
 const EP_CTX = document.createElement('canvas').getContext('2d');
@@ -23,6 +23,7 @@ const EP_ENTITIES = {
   cost_entity: ['sensor.zonneplan_total_costs_today'],
   usage_entity: ['sensor.zonneplan_electricity_consumption_today'],
   solar_entity: ['sensor.zonneplan_yield_today'],
+  gas_price_entity: ['sensor.zonneplan_current_tariff_gas', 'sensor.zonneplan_current_gas_tariff'],
 };
 // tempo van de ring (en het knipperen) in graden per seconde, gemeten aan de app: 727 W = 82, 2385 W = 251
 const EP_SPIN = 250; // basissnelheid in de CSS (1,44 s per rondje)
@@ -32,6 +33,8 @@ const epSpeed = (w) => Math.min(500, Math.max(12, 7.4 + 0.1023 * Math.abs(w)));
 const EP_KEYS = {
   hour_entity: 'current_hourly_electricity_tariff', quarter_entity: 'current_quarter_hourly_electricity_tariff', power_entity: 'electricity_average',
   cost_entity: 'total_costs_today', usage_entity: 'electricity_consumption_today', solar_entity: 'yield_today',
+  gas_entity: 'gas_consumption_today', gas_price_entity: 'current_gas_tariff',
+  battery_entity: 'state_of_charge', battery_state_entity: 'battery_state',
 };
 // duur van de eerste stap in een prijsforecast, of 0 als het er geen is
 const epStep = (st) => {
@@ -45,7 +48,7 @@ const EP_LEAF = '<svg class="leaf" viewBox="0 0 60 56"><path d="M2 1C30 3 52 14 
 class EnergieprijzenCard extends HTMLElement {
   setConfig(config) {
     // alleen ingevulde opties; de rest gaat via EP_ENTITIES
-    this._c = { title: 'Energieprijzen', show_ring: true, show_tiles: true, show_return: true, load_font: true, decimals: 2 };
+    this._c = { title: 'Energieprijzen', show_ring: true, show_tiles: true, show_return: true, show_gas: true, show_battery: true, load_font: true, decimals: 2 };
     for (const [k, v] of Object.entries(config || {})) if (v !== undefined && v !== null && v !== '') this._c[k] = v;
     this._found = {}; this._none = {};
     let mode = this._c.default_mode === 'quarter' ? 'quarter' : 'hour';
@@ -68,12 +71,12 @@ class EnergieprijzenCard extends HTMLElement {
     const c = { title: 'Energieprijzen', default_mode: 'hour', decimals: '2' };
     if (hass && hass.states) {
       const self = { _hass: hass, _c: {}, _found: {}, _none: {} };
-      for (const k of ['hour_entity', 'quarter_entity', 'power_entity', 'cost_entity', 'usage_entity', 'solar_entity']) {
+      for (const k of ['hour_entity', 'quarter_entity', 'power_entity', 'cost_entity', 'usage_entity', 'solar_entity', 'gas_entity', 'gas_price_entity', 'battery_entity', 'battery_state_entity']) {
         const id = EnergieprijzenCard.prototype._id.call(self, k);
         if (id) c[k] = id;
       }
     }
-    return { ...c, show_ring: true, show_tiles: true, show_return: true, load_font: true };
+    return { ...c, show_ring: true, show_tiles: true, show_return: true, show_gas: true, show_battery: true, load_font: true };
   }
 
   static getConfigForm() {
@@ -82,7 +85,7 @@ class EnergieprijzenCard extends HTMLElement {
     const labels = {
       decimals: 'Decimalen centen', title: 'Titel boven de grafiek', default_mode: 'Weergave bij eerste gebruik', hour_entity: 'Uurprijzen (met forecast)',
       quarter_entity: 'Kwartierprijzen (met forecast)', power_entity: 'Actueel vermogen (P1- of Zonneplan-meter)', cost_entity: 'Kosten vandaag',
-      usage_entity: 'Stroomverbruik vandaag', solar_entity: 'Zonopbrengst vandaag', show_ring: 'Cirkel tonen', show_tiles: 'Tegels tonen',
+      usage_entity: 'Stroomverbruik vandaag', solar_entity: 'Zonopbrengst vandaag', gas_entity: 'Gasverbruik vandaag', gas_price_entity: 'Gasprijs', show_gas: 'Gas tonen', battery_entity: 'Batterij geladen (%)', battery_state_entity: 'Batterij laadt of ontlaadt', show_battery: 'Batterij tonen', show_ring: 'Cirkel tonen', show_tiles: 'Tegels tonen',
       show_return: 'Terugleverprijs (geel) tonen', load_font: 'Lettertype van internet laden',
     };
     const helpers = {
@@ -92,14 +95,16 @@ class EnergieprijzenCard extends HTMLElement {
       load_font: 'Uit: de kaart gebruikt het lettertype van Home Assistant.',
     };
     for (const k of Object.keys(EP_ENTITIES)) helpers[k] = 'Leeg = automatisch: ' + EP_ENTITIES[k][0];
+    helpers.gas_entity = 'Leeg = automatisch. Heb je geen gas, dan blijft dit gewoon leeg.';
+    helpers.battery_entity = 'Leeg = automatisch de Zonneplan-batterij. Een ander merk kies je hier zelf.';
     helpers.power_entity = 'Leeg = automatisch: sensor.p1_meter_power, anders de Zonneplan-meter (ververst ongeveer elke 5 minuten).';
     return {
       schema: [
         { name: 'title', selector: { text: {} } },
         { name: 'default_mode', selector: { select: { mode: 'dropdown', options: [{ value: 'hour', label: 'Per uur' }, { value: 'quarter', label: 'Per kwartier' }] } } },
         { name: 'decimals', default: '2', selector: { select: { mode: 'dropdown', options: ['0', '1', '2'].map((value) => ({ value, label: value })) } } },
-        ...['hour_entity', 'quarter_entity', 'power_entity', 'cost_entity', 'usage_entity', 'solar_entity'].map(ent),
-        ...['show_ring', 'show_tiles', 'show_return', 'load_font'].map(bool),
+        ...['hour_entity', 'quarter_entity', 'power_entity', 'cost_entity', 'usage_entity', 'solar_entity', 'gas_entity', 'gas_price_entity', 'battery_entity', 'battery_state_entity'].map(ent),
+        ...['show_ring', 'show_tiles', 'show_return', 'show_gas', 'show_battery', 'load_font'].map(bool),
       ],
       computeLabel: (s) => labels[s.name] || s.name,
       computeHelper: (s) => helpers[s.name],
@@ -112,6 +117,8 @@ class EnergieprijzenCard extends HTMLElement {
   // sensor bij een optie: zelf gekozen, anders de eerste standaardsensor die bestaat, anders zoeken op forecast
   _id(k) {
     const S = this._hass.states;
+    if (this._c.show_gas === false && k.startsWith('gas')) return null;
+    if (this._c.show_battery === false && k.startsWith('battery')) return null;
     if (this._c[k] !== undefined) return this._c[k] || null;
     const hit = (EP_ENTITIES[k] || []).find((e) => S[e]);
     if (hit) return hit;
@@ -201,12 +208,17 @@ class EnergieprijzenCard extends HTMLElement {
       @media (prefers-reduced-motion:reduce){.arcs,.flash{animation:none}}
       .today{flex:1;min-width:0}
       .today h2{margin-bottom:calc(32*var(--u))}
-      .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(26*var(--u))}
+      .tiles{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:calc(26*var(--u))}
+      .tiles.many{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:calc(330*var(--u));overflow-x:auto;scrollbar-width:none;margin:0 -12px -4px;padding:0 12px 4px}
+      .tiles.many::-webkit-scrollbar{display:none}
+      .tile b i{font-style:normal}.tile b small{font-size:calc(33*var(--u));font-weight:450;color:var(--ep-sub)}
+      .gasp{display:block;min-height:0;padding:0;margin-top:2px;text-align:left;font-size:calc(38*var(--u));line-height:1.25;font-weight:450;border-radius:4px}
       .tile{position:relative;background:var(--card-background-color,#fff);border-radius:calc(50*var(--u));box-shadow:0 1px 2px rgba(0,0,0,.18);padding:calc(44*var(--u)) calc(36*var(--u)) calc(46*var(--u)) calc(40*var(--u));text-align:left;height:calc(330*var(--u));display:flex;flex-direction:column;align-items:flex-start;color:var(--ep-text)}
       .tile .ic{width:calc(52*var(--u));height:calc(56*var(--u));margin:0 0 auto calc(4*var(--u));fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
       .tile .go{position:absolute;right:calc(58*var(--u));top:calc(52*var(--u));width:calc(24*var(--u));height:calc(42*var(--u));fill:none;stroke:var(--ep-sub);opacity:.35;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
       .tile span{font-size:calc(39*var(--u));line-height:1.2;font-weight:480;color:var(--ep-sub);margin:0 0 calc(22*var(--u))}
       .tile b{font-size:calc(45.5*var(--u));line-height:1.2;font-weight:500;white-space:nowrap}
+      @container (min-width:560px){.tiles.many{grid-auto-flow:row;grid-template-columns:repeat(var(--n),minmax(calc(300*var(--u)),1fr));margin:0 0 -4px;padding:0 0 4px}}
       @container (min-width:760px){.top{flex-direction:row;align-items:center;gap:32px}.ring{margin:0 20px}}
       .head{display:flex;align-items:center;justify-content:space-between;margin-bottom:26px}
       h2{font-size:calc(52.5*var(--u));line-height:1.2;font-weight:500;margin:0}
@@ -271,9 +283,11 @@ class EnergieprijzenCard extends HTMLElement {
       <div class="today"><h2>Vandaag</h2><div class="tiles">
         <button class="tile" data-more="cost_entity"><svg class="ic" viewBox="0 0 24 24" style="stroke:#5cc9a7"><circle cx="12" cy="12" r="10"/><path d="M16 8.3A4.6 4.6 0 1 0 16 15.7M7 10.8h6M7 13.3h6"/></svg><svg class="go" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6"/></svg><span>Kosten</span><b class="cost"></b></button>
         <button class="tile" data-more="usage_entity"><svg class="ic" viewBox="-6 0 60 80" style="fill:#5de38d;stroke:none"><path d="M26 0 0 47h21v33l27-47H26z"/></svg><svg class="go" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6"/></svg><span>Stroom</span><b class="usage"></b></button>
+        <button class="tile" data-more="gas_entity"><svg class="ic" viewBox="0 0 24 24" style="fill:#8fc3e8;stroke:none"><path d="M12.6 1.5c.6 3.6-1.3 5.3-3.1 7.4C7.600 11.100 6 13 6 16a6 6 0 0 0 12 0c0-2.300-.9-4.200-2.200-5.900-.3 1.200-.9 2-1.900 2.600.5-4.100-.1-8.100-1.300-11.200z"/><path d="M12 21.300a3 3 0 0 1-3-3c0-1.700 1.200-2.700 2.300-4.100 1.900 1.100 3.700 2.400 3.700 4.300a3 3 0 0 1-3 2.800z" style="fill:#4f97cf"/></svg><svg class="go" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6"/></svg><span>Gas</span><b class="gas"></b></button>
+        <button class="tile" data-more="battery_entity"><svg class="ic" viewBox="0 0 26 24" style="stroke:#8d79d6"><rect x="1.500" y="6" width="20" height="12" rx="3"/><path d="M24.300 10.500v3"/><rect class="soc" x="4" y="8.500" width="15" height="7" rx="1.200" style="fill:#8d79d6;stroke:none"/></svg><svg class="go" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6"/></svg><span>Batterij</span><b><i class="bat"></i> <small class="bats"></small></b></button>
         <button class="tile" data-more="solar_entity"><svg class="ic" viewBox="0 0 24 24" style="stroke:#e8cf5a"><circle cx="12" cy="12" r="4.8"/><path d="M12 1.5v2M12 20.5v2M1.5 12h2M20.5 12h2M4.6 4.6 6 6M18 18l1.4 1.4M4.6 19.4 6 18M18 6l1.4-1.4"/></svg><svg class="go" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6"/></svg><span>Zon</span><b class="solar"></b></button>
       </div></div></div>
-      <div class="head"><h2 class="title"></h2><div class="pills"><div class="pill back"><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg><span class="ret"></span></div><div class="pill">${EP_BOLT}<span class="now"></span></div></div></div>
+      <div class="head"><div><h2 class="title"></h2><button class="gasp" data-more="gas_price_entity"></button></div><div class="pills"><div class="pill back"><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg><span class="ret"></span></div><div class="pill">${EP_BOLT}<span class="now"></span></div></div></div>
       <div class="err" hidden></div>
       <div class="body"><div class="chart"><div class="axis"></div><div class="scroll"></div><div class="lay"><div class="veil"></div><div class="vline"></div><div class="dot d1"></div><div class="dot d2"></div></div><div class="tip"></div><button class="arrow"><svg viewBox="0 0 8 14"><path d="M7 1 1 7l6 6"/></svg></button></div>
       <div class="lbl">Vind de goedkoopste reeks uren</div>
@@ -366,12 +380,21 @@ class EnergieprijzenCard extends HTMLElement {
     const a = vis(this.shadowRoot.querySelector('.ring'), this._c.show_ring && (power || green !== null));
     const n = [...this.shadowRoot.querySelectorAll('.tile')].filter((e) => vis(e, there(e.dataset.more))).length;
     const b = vis(this.shadowRoot.querySelector('.today'), this._c.show_tiles && n > 0);
-    this.shadowRoot.querySelector('.tiles').style.gridTemplateColumns = `repeat(${n || 1},minmax(0,1fr))`;
+    const tl = this.shadowRoot.querySelector('.tiles');
+    tl.style.setProperty('--n', n || 1); tl.classList.toggle('many', n > 3);
     vis(this.shadowRoot.querySelector('.top'), a || b);
     set('.pct', green === null ? '' : Math.round(green) + '% groen');
     set('.cost', cost === null ? '–' : (cost < 0 ? '-' : '') + '€\u00a0' + nl(Math.abs(cost), 2));
     set('.usage', kwh(val('usage_entity')));
     set('.solar', kwh(val('solar_entity')));
+    const soc = val('battery_entity'), bst = this._hass.states[this._id('battery_state_entity')], bs = bst ? String(bst.state).toLowerCase() : '';
+    set('.bat', soc === null ? '–' : Math.round(soc) + '%');
+    set('.bats', /discharg|ontla/.test(bs) ? 'ontlaadt' : /charg|laden|laadt/.test(bs) ? 'laadt' : '');
+    this.shadowRoot.querySelector('.soc').setAttribute('width', (Math.min(100, Math.max(0, soc || 0)) * 0.15).toFixed(2));
+    const gas = val('gas_entity'), gp = val('gas_price_entity');
+    set('.gas', gas === null ? '–' : nl(gas, gas < 10 ? 2 : 1) + '\u00a0m³');
+    set('.gasp', gp === null ? '' : 'Gas ' + this._ct(gp * 100) + '/m³');
+    this.shadowRoot.querySelector('.gasp').style.display = gp === null ? 'none' : '';
   }
 
   _items(entity) {

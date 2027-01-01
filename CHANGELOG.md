@@ -1,5 +1,11 @@
 # Wijzigingen
 
+## 1.1.0 (1 januari 2027)
+
+**Nieuw**
+- Gas: een tegel met je gasverbruik van vandaag en de gasprijs onder de titel. Alleen zichtbaar als je gas hebt; uit te zetten met `show_gas`.
+- Batterij: een tegel met hoe vol je thuisbatterij is en of hij laadt of ontlaadt. Alleen zichtbaar als je een batterij hebt; uit te zetten met `show_battery`.
+
 ## 1.0.8 (1 januari 2027)
 
 **Verbeterd**
