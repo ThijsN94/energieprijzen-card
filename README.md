@@ -44,7 +44,7 @@ De kaart leest alleen sensoren en schakelt niets.
 **Handmatig**
 
 1. Zet `energieprijzen-card.js` in de map `www` van Home Assistant.
-2. Voeg bij *Instellingen > Dashboards > Bronnen* `/local/energieprijzen-card.js?v=1.1.2` toe als JavaScript-module. Verhoog het nummer bij elke update.
+2. Voeg bij *Instellingen > Dashboards > Bronnen* `/local/energieprijzen-card.js?v=1.1.3` toe als JavaScript-module. Verhoog het nummer bij elke update.
 
 ## Gebruiken
 
@@ -63,7 +63,7 @@ Alles is optioneel en ook in te stellen in de visuele editor.
 | `title` | `Energieprijzen` | Titel boven de grafiek |
 | `default_mode` | `hour` | `hour` of `quarter`; daarna onthoudt elk apparaat je laatste keuze |
 | `decimals` | `2` | Cijfers achter de komma bij prijzen in centen: `0`, `1` of `2` |
-| `hour_entity` | `sensor.zonneplan_current_hourly_electricity_tariff` | Uurprijzen, met `forecast` |
+| `hour_entity` | `sensor.zonneplan_current_hourly_electricity_tariff` | Uurprijzen, met `forecast`. Staat deze sensor uit, dan berekent de kaart de uren uit de kwartieren |
 | `quarter_entity` | `sensor.zonneplan_current_quarter_hourly_electricity_tariff` | Kwartierprijzen, met `forecast` |
 | `power_entity` | `sensor.p1_meter_power`, anders de Zonneplan-meter | Vermogen in W of kW, negatief is terugleveren |
 | `cost_entity` | `sensor.zonneplan_total_costs_today` | Kosten vandaag |

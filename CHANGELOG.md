@@ -1,5 +1,10 @@
 # Wijzigingen
 
+## 1.1.3 (1 januari 2027)
+
+**Opgelost**
+- De weergave per uur (met staafjes) werkt nu ook als de uursensor in de integratie uit staat. De kaart berekent de uurprijzen dan zelf uit de kwartieren.
+
 ## 1.1.2 (1 januari 2027)
 
 **Verbeterd**

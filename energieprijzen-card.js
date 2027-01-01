@@ -1,10 +1,10 @@
 /*!
- * energieprijzen-card 1.1.2
+ * energieprijzen-card 1.1.3
  * Onofficiële kaart voor Home Assistant: uur- en kwartierprijzen uit de integratie "zonneplan_one".
  * Leest alleen sensoren en schakelt niets. Niet gemaakt door of verbonden aan Zonneplan.
  * MIT-licentie - https://github.com/ThijsN94/energieprijzen-card
  */
-const EP_VERSION = '1.1.2';
+const EP_VERSION = '1.1.3';
 // Lettertype: Instrument Sans (SIL Open Font License 1.1); zonder internet valt de kaart terug op het lettertype van Home Assistant
 const EP_FONT = new FontFace('Energieprijzen Sans', 'url(https://cdn.jsdelivr.net/npm/@fontsource-variable/instrument-sans@6.0.1/files/instrument-sans-latin-wght-normal.woff2)', { weight: '400 700' });
 const EP_CTX = document.createElement('canvas').getContext('2d');
@@ -97,6 +97,7 @@ class EnergieprijzenCard extends HTMLElement {
       load_font: 'Uit: de kaart gebruikt het lettertype van Home Assistant.',
     };
     for (const k of Object.keys(EP_ENTITIES)) helpers[k] = 'Leeg = automatisch: ' + EP_ENTITIES[k][0];
+    helpers.hour_entity = 'Leeg = automatisch. Staat de uursensor uit, dan berekent de kaart de uren uit de kwartieren.';
     helpers.gas_entity = helpers.gas_price_entity = 'Leeg = automatisch. Heb je geen gas, dan blijft dit gewoon leeg.';
     helpers.battery_entity = 'Leeg = automatisch de Zonneplan-batterij. Een ander merk kies je hier zelf.';
     helpers.power_entity = 'Leeg = automatisch: sensor.p1_meter_power, anders de Zonneplan-meter (ververst ongeveer elke 5 minuten).';
@@ -140,7 +141,10 @@ class EnergieprijzenCard extends HTMLElement {
 
   // gekozen weergave, of de andere als die prijzen er niet zijn
   _view() {
-    const has = { hour: epStep(this._hass.states[this._id('hour_entity')]) > 0, quarter: epStep(this._hass.states[this._id('quarter_entity')]) > 0 };
+    const quarter = epStep(this._hass.states[this._id('quarter_entity')]) > 0;
+    // de uursensor staat in de integratie standaard uit; dan berekenen we de uren uit de kwartieren
+    this._calc = quarter && !(epStep(this._hass.states[this._id('hour_entity')]) > 0);
+    const has = { hour: this._calc || epStep(this._hass.states[this._id('hour_entity')]) > 0, quarter };
     return { mode: has[this._mode] || !(has.hour || has.quarter) ? this._mode : (this._mode === 'hour' ? 'quarter' : 'hour'), both: has.hour && has.quarter };
   }
   getCardSize() { return 8; }
@@ -422,6 +426,13 @@ class EnergieprijzenCard extends HTMLElement {
       .sort((a, b) => a.t - b.t);
   }
 
+  // uurprijs = gemiddelde van de vier kwartieren; onvolledige uren slaan we over
+  _hours(quarters) {
+    const m = new Map();
+    for (const q of quarters) { const t = Math.floor(q.t / EP_HOUR) * EP_HOUR; if (!m.has(t)) m.set(t, []); m.get(t).push(q.p); }
+    return [...m].filter(([, p]) => p.length === 4).map(([t, p]) => ({ t, end: t + EP_HOUR, p: p.reduce((a, b) => a + b, 0) / 4 }));
+  }
+
   // terugleververgoeding in ct per tijdstip; per uur is dat het gemiddelde van de kwartieren
   _returns(items) {
     const st = this._c.show_return ? this._hass.states[this._id('quarter_entity')] : null;
@@ -450,7 +461,7 @@ class EnergieprijzenCard extends HTMLElement {
     if (!width) return;
     const view0 = this._view();
     this._m = view0.mode;
-    const entity = this._id(this._m + '_entity');
+    const calc = this._m === 'hour' && this._calc, entity = this._id(calc ? 'quarter_entity' : this._m + '_entity');
     $('.mode').style.display = view0.both ? '' : 'none';
     const now = Date.now();
     const key = [this._m, this._block, !!this._past, width, Math.floor(now / (EP_HOUR / 12))].join('|');
@@ -462,7 +473,7 @@ class EnergieprijzenCard extends HTMLElement {
     const textW = (t) => { EP_CTX.font = `600 ${40 * u}px ${getComputedStyle($('ha-card')).fontFamily}`; return EP_CTX.measureText(t).width; };
 
     $('.title').textContent = this._c.title;
-    const every = this._items(entity);
+    const every = calc ? this._hours(this._items(entity)) : this._items(entity);
     let items = every;
     const cur = items.find((i) => now >= i.t && now < i.end);
     $('.err').hidden = !!cur; $('.body').hidden = !cur; $('.pills').style.display = cur ? '' : 'none';
