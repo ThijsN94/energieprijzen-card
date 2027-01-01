@@ -1,10 +1,10 @@
 /*!
- * energieprijzen-card 1.0.4
+ * energieprijzen-card 1.0.5
  * Onofficiële kaart voor Home Assistant: uur- en kwartierprijzen uit de integratie "zonneplan_one".
  * Leest alleen sensoren en schakelt niets. Niet gemaakt door of verbonden aan Zonneplan.
  * MIT-licentie - https://github.com/ThijsN94/energieprijzen-card
  */
-const EP_VERSION = '1.0.4';
+const EP_VERSION = '1.0.5';
 // Lettertype: Instrument Sans (SIL Open Font License 1.1); zonder internet valt de kaart terug op het lettertype van Home Assistant
 const EP_FONT = new FontFace('Energieprijzen Sans', 'url(https://cdn.jsdelivr.net/npm/@fontsource-variable/instrument-sans@6.0.1/files/instrument-sans-latin-wght-normal.woff2)', { weight: '400 700' });
 const EP_CTX = document.createElement('canvas').getContext('2d');
@@ -223,8 +223,11 @@ class EnergieprijzenCard extends HTMLElement {
       .glide .lay>*,.glide .tip{transition:transform .09s ease-out,opacity .12s}
       .hrs{transition:transform .2s ease-out}
       .rels{opacity:0;transition:opacity .2s}
-      .touch .hrs{transform:translateY(19px)}
-      .touch .rels{opacity:1}
+      .touch .hrs,.blk .hrs{transform:translateY(19px)}
+      .touch .rels,.blk .rels{opacity:1}
+      .blkbar{transition:opacity .12s}.touch .blkbar{opacity:0}
+      .blkbar rect{fill:#2d2d2d}.blkbar text{fill:#fff;font-size:calc(45*var(--u));font-weight:500}
+      .blkbar path{fill:none;stroke:#a9a9a5;stroke-width:1.5}
       .tip span{display:flex;align-items:center;gap:5px}
       .tip i{width:calc(20*var(--u));height:calc(36*var(--u));border-radius:calc(10*var(--u))}
       text.rel{opacity:.65}
@@ -423,11 +426,10 @@ class EnergieprijzenCard extends HTMLElement {
     const future = items.filter((i) => i.t >= cur.t);
     const best = this._best(future);
     const el = $('.best');
-    el.hidden = !this._block;
-    if (this._block) {
-      const day = best && best.t >= epMidnight(now, 1) ? 'morgen ' : '';
-      el.textContent = best ? `Goedkoopste ${this._block} uur: ${day}${epTime(best.t)}–${epTime(best.end)}, gemiddeld ${epCt(best.avg)}`
-        : `Er zijn nog geen ${this._block} uur aan prijzen bekend.`;
+    el.hidden = !this._block || !!best;
+    $('.chart').classList.toggle('blk', !!best);
+    if (!el.hidden) {
+      el.textContent = `Er zijn nog geen ${this._block} uur aan prijzen bekend.`;
     }
 
     // schaal
@@ -443,7 +445,9 @@ class EnergieprijzenCard extends HTMLElement {
     for (let n = 0; neg.length && n < 20 && bot - y(Math.min(...neg.map(deep))) < 64; n++) lo -= 10;
     const view = width - 12 - 22;
     const hour = this._m === 'hour';
-    const pxh = Math.max(hour ? 14 : 19, view / (hour ? 22 : 17));
+    const normal = Math.max(hour ? 14 : 19, view / (hour ? 22 : 17));
+    const all = (items[items.length - 1].end - cur.t) / EP_HOUR + (hour ? 2 : 1.4) + 1;
+    const pxh = best ? Math.min(normal, view / all) : normal;
     const t0 = items[0].t;
     const last = items[items.length - 1].end;
     const tEnd = Math.max(last + 6 * EP_HOUR, t0);
@@ -460,7 +464,7 @@ class EnergieprijzenCard extends HTMLElement {
     $('.axis').innerHTML = `<svg width="22" height="${H}">${axis}</svg>`;
 
     for (let m = epMidnight(t0, 1); m < tEnd; m = epMidnight(m, 1)) {
-      const name = m === epMidnight(now) ? 'vandaag' : m === epMidnight(now, 1) ? 'morgen' : '';
+      const name = m === epMidnight(now) ? 'vandaag' : m === epMidnight(now, 1) ? 'morgen' : new Date(m).toLocaleDateString('nl-NL', { weekday: 'long' });
       s += `<line class="grid" x1="${x(m)}" x2="${x(m)}" y1="${top}" y2="${bot}"/><text x="${x(m) + 6}" y="${top + 14}" style="opacity:.75">${name}</text>`;
     }
     for (let t = t0; t < tEnd; t += EP_HOUR) {
@@ -472,7 +476,7 @@ class EnergieprijzenCard extends HTMLElement {
 
     const h0 = Math.floor(cur.t / EP_HOUR) * EP_HOUR;
     for (let t = h0, n = 0; t < tEnd; t += EP_HOUR, n++) {
-      if (n > 10 && n % 2 && pxh < 26) continue;
+      if (n % 2 && pxh < (n > 10 ? 26 : 13)) continue;
       rels += `<text class="rel" x="${x(t) + (hour ? pxh / 2 : 0)}" y="${base + 25}" text-anchor="middle">${n || 'nu'}</text>`;
     }
     s += `<g class="hrs">${hrs}</g><g class="rels">${rels}</g>`;
@@ -487,13 +491,13 @@ class EnergieprijzenCard extends HTMLElement {
         return `<rect x="${cx - bw / 2}" y="${a}" width="${bw}" height="${h}" rx="${Math.min(3, h / 2)}" fill="${fill}" opacity="${op}"/>`;
       };
       for (const i of items) {
-        const past = i.t < cur.t;
-        s += bar(mid(i), i.p, past ? 'var(--ep-past)' : i.p > mean ? 'var(--ep-high)' : 'var(--ep-low)', past || inBest(i) ? 1 : 0.25);
+        const past = i.t < cur.t, gray = past || !inBest(i);
+        s += bar(mid(i), i.p, gray ? 'var(--ep-past)' : i.p > mean ? 'var(--ep-high)' : 'var(--ep-low)');
         if (i.r !== null && Math.abs(i.r) > 0.05) {
           const l = mid(i) - bw / 2, d = i.r > 0 ? -1 : 1, k = Math.min(3, Math.abs(y(i.r) - y(0)) / 2);
           // onderste laag; alleen bij de nullijn afgerond, zodat hij strak op het groen aansluit
-          s += `<path d="M${l} ${y(i.r)}V${y(0) + d * k}q0 ${-d * k} ${k} ${-d * k}h${bw - 2 * k}q${k} 0 ${k} ${d * k}V${y(i.r)}z" fill="var(--ep-ret${past ? 'past' : ''})" opacity="${past || inBest(i) ? 1 : 0.3}"/>`;
-          if (i.p < 0 && i.r < i.p) s += bar(mid(i), i.p, 'var(--ep-' + (past ? 'past' : 'low') + ')', past || inBest(i) ? 1 : 0.4);
+          s += `<path d="M${l} ${y(i.r)}V${y(0) + d * k}q0 ${-d * k} ${k} ${-d * k}h${bw - 2 * k}q${k} 0 ${k} ${d * k}V${y(i.r)}z" fill="var(--ep-ret${gray ? 'past' : ''})"/>`;
+          if (i.p < 0 && i.r < i.p) s += bar(mid(i), i.p, 'var(--ep-' + (gray ? 'past' : 'low') + ')');
         }
       }
       for (let t = last; t < tEnd; t += EP_HOUR) s += bar(x(t) + pxh / 2, 15.5, 'var(--ep-none)');
@@ -510,14 +514,14 @@ class EnergieprijzenCard extends HTMLElement {
       const past = items.filter((i) => i.t < cur.t);
       if (past.length) s += `<path d="${line(past)}L${x(cur.t)} ${y(cur.p)}" fill="none" stroke="var(--ep-past)" stroke-width="1.5"/>`;
       s += `<path d="${band(future.filter(inBest), greenFrom, (i) => i.p)}" fill="url(#ar)"/>`;
-      if (best) s += `<path d="${line(future)}" fill="none" stroke="var(--ep-low)" stroke-width="1.5" opacity=".3"/>`;
+      if (best) s += `<path d="${line(future)}" fill="none" stroke="var(--ep-past)" stroke-width="1.5"/>`;
       const wr = items.filter((i) => i.r !== null);
       if (wr.length) {
         const rl = (arr) => line(arr.map((i) => ({ ...i, p: i.r })));
         const rp = wr.filter((i) => i.t < cur.t), rf = wr.filter((i) => i.t >= cur.t);
         if (rp.length) s += `<path d="${rl(rp)}" fill="none" stroke="var(--ep-retpast)" stroke-width="1.5"/>`;
         s += `<path d="${band(rf.filter(inBest), yellowFrom, (i) => i.r)}" fill="var(--ep-ret)" fill-opacity=".45"/>`;
-        if (best) s += `<path d="${rl(rf)}" fill="none" stroke="var(--ep-ret)" stroke-width="1.5" opacity=".35"/>`;
+        if (best) s += `<path d="${rl(rf)}" fill="none" stroke="var(--ep-retpast)" stroke-width="1.5"/>`;
         s += `<path d="${rl(rf.filter(inBest))}" fill="none" stroke="var(--ep-ret)" stroke-width="1.6"/>`;
       }
       s += `<path d="${line(future.filter(inBest))}" fill="none" stroke="url(#ln)" stroke-width="1.6"/>`;
@@ -527,6 +531,31 @@ class EnergieprijzenCard extends HTMLElement {
     }
 
     if (hour) { const cx = mid(cur), ty = y(Math.max(cur.p, 0)) - 3; s += `<path class="tri" d="M${cx - 5} ${ty - 8}h10l-5 8z"/>`; }
+
+    const home = x(cur.t) - pxh * (hour ? 2 : 1.4);
+    const max = Math.max(0, W - view);
+    const aim = this._block && best ? Math.min(Math.max(x(best.end) + pxh - view, home), x(best.t) - pxh) : home;
+    this._homeX = Math.round(Math.min(Math.max(aim, 0), max));
+
+    // balkje met haakje boven het goedkoopste blok
+    if (best) {
+      const won = future.filter(inBest), rs = won.filter((i) => i.r !== null);
+      const min = Math.floor((best.t - now) / 60000);
+      const wait = min < 0 ? 'nu' : min < 60 ? `+${min} min` : `+${Math.floor(min / 60)} uur`;
+      const text = `${epTime(best.t)} tot ${epTime(best.end)} uur · ${wait} · ${epCt(best.avg)}`;
+      const back = rs.length === won.length ? epCt(rs.reduce((q, i) => q + i.r, 0) / rs.length) : '';
+      EP_CTX.font = `500 ${45 * u}px ${getComputedStyle($('ha-card')).fontFamily}`;
+      const tw = EP_CTX.measureText(text).width, rw = back ? EP_CTX.measureText(back).width + 52 * u : 0;
+      const pad = 32 * u, bwid = tw + rw + 2 * pad, bh = 99 * u;
+      const xa = x(best.t), xb = x(best.end), cx = (xa + xb) / 2;
+      const yt = Math.max(y(Math.max(0, ...won.map((i) => i.p))) - 14, bh + 12);
+      const bx = Math.min(Math.max(cx - bwid / 2, this._homeX + 2), this._homeX + view - bwid - 8), by = yt - 12 - bh;
+      const base1 = by + bh / 2 + 16 * u;
+      s += `<g class="blkbar"><path d="M${xa} ${y(Math.max(0, won[0].p))}V${yt}H${xb}V${y(Math.max(0, won[won.length - 1].p))}M${cx} ${yt}V${by + bh}"/>
+        <rect x="${bx}" y="${by}" width="${bwid}" height="${bh}" rx="${36 * u}"/><text x="${bx + pad}" y="${base1}">${text}</text>`;
+      if (back) s += `<rect x="${bx + pad + tw + 24 * u}" y="${by + bh / 2 - 18 * u}" width="${18 * u}" height="${36 * u}" rx="${9 * u}" style="fill:var(--ep-ret)"/><text x="${bx + pad + tw + 52 * u}" y="${base1}">${back}</text>`;
+      s += '</g>';
+    }
 
     // ballonnen
     const placed = [];
@@ -554,12 +583,8 @@ class EnergieprijzenCard extends HTMLElement {
 
     const sc = $('.scroll'), keep = sc.scrollLeft;
     sc.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Stroomprijzen, nu ${epCt(cur.p)}">${s}</svg>`;
-    const home = x(cur.t) - pxh * (hour ? 2 : 1.4);
     // thuispositie: bij eerste keer, andere weergave, nieuwe breedte of nieuw uur/kwartier
-    const hk = [this._m, width, cur.t].join('|');
-    const max = Math.max(0, W - view);
-    const aim = this._block && best ? Math.min(Math.max(x(best.end) + pxh - view, home), x(best.t) - pxh) : home;
-    this._homeX = Math.round(Math.min(Math.max(aim, 0), max));
+    const hk = [this._m, width, cur.t, this._block].join('|');
     if (this._goBest || !this._home || this._hk !== hk) sc.scrollLeft = this._homeX;
     else sc.scrollLeft = keep;
     this._home = true; this._hk = hk; this._goBest = false;
