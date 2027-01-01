@@ -1,2 +1,80 @@
-# energieprijzen-card
-Onofficiële Home Assistant-kaart met Zonneplan-stroomprijzen per uur en kwartier, inclusief terugleverprijs
+# Energieprijzen Card
+
+Kaart voor Home Assistant met je dynamische stroomprijzen per uur en per kwartier, inclusief wat je krijgt als je teruglevert.
+
+> **Onofficieel.** Deze kaart is een hobbyproject, niet gemaakt door of verbonden aan Zonneplan. Het uiterlijk is geïnspireerd op hun app.
+
+| Per uur | Per kwartier | Donker thema |
+|---|---|---|
+| ![Per uur](images/uur.png) | ![Per kwartier](images/kwartier.png) | ![Donker](images/donker.png) |
+
+## Wat zit erin
+
+- **Groen:** de prijs die je betaalt, inclusief energiebelasting en btw.
+- **Geel:** de terugleverprijs. Het groene stuk erboven is wat je per kWh bespaart door je zonnestroom zelf te gebruiken.
+- Wisselen tussen uur- en kwartierprijzen.
+- De goedkoopste 1, 2, 3, 4 of 6 uur achter elkaar.
+- Vinger op de grafiek houden en schuiven om prijzen af te lezen, vegen om eerdere of latere uren te zien. De grafiek gaat daarna vanzelf terug naar nu.
+- Cirkel met je actuele vermogen en het aandeel groene stroom, en tegels met kosten, verbruik en zonopbrengst van vandaag.
+- Negatieve prijzen, licht en donker thema, telefoon en computer.
+
+De kaart leest alleen sensoren en schakelt niets.
+
+## Nodig
+
+- De integratie [Zonneplan ONE](https://github.com/fsaris/home-assistant-zonneplan-one) van fsaris, met een energiecontract bij Zonneplan. Getest met versie 2026.12.2. De gele laag heeft `return_price` in de kwartierforecast nodig; ontbreekt die, dan zie je alleen groen.
+- Voor het actuele vermogen: een sensor in watt, bijvoorbeeld van een P1-meter.
+
+## Installeren
+
+**Via de Marketplace (Home Assistant 2026.11 en nieuwer) of HACS (ouder)**
+
+1. Voeg `https://github.com/ThijsN94/energieprijzen-card` toe als eigen repository, type *Dashboard*.
+2. Installeer **Energieprijzen Card**.
+3. Ververs je browser, of sluit de app helemaal af en open hem opnieuw.
+
+**Handmatig**
+
+1. Zet `energieprijzen-card.js` in de map `www` van Home Assistant.
+2. Voeg bij *Instellingen > Dashboards > Bronnen* `/local/energieprijzen-card.js?v=1.0.1` toe als JavaScript-module. Verhoog het nummer bij elke update.
+
+## Gebruiken
+
+```yaml
+type: custom:energieprijzen-card
+```
+
+Dat is meestal genoeg: de kaart zoekt de standaardsensoren zelf. Het mooist is een weergave van het type *Paneel (één kaart)*, dan gebruikt hij de volle breedte.
+
+### Opties
+
+Alles is optioneel en ook in te stellen in de visuele editor.
+
+| Optie | Standaard | Uitleg |
+|---|---|---|
+| `title` | `Energieprijzen` | Titel boven de grafiek |
+| `default_mode` | `hour` | `hour` of `quarter`; daarna onthoudt elk apparaat je laatste keuze |
+| `hour_entity` | `sensor.zonneplan_current_hourly_electricity_tariff` | Uurprijzen, met `forecast` |
+| `quarter_entity` | `sensor.zonneplan_current_quarter_hourly_electricity_tariff` | Kwartierprijzen, met `forecast` |
+| `power_entity` | eerste die bestaat: `sensor.p1_meter_power`, `sensor.connect_energiemeter_electricity_average`, `sensor.zonneplan_current_usage` | Vermogen in watt, negatief is terugleveren |
+| `cost_entity` | `sensor.zonneplan_total_costs_today` | Kosten vandaag |
+| `usage_entity` | `sensor.zonneplan_electricity_consumption_today` | Verbruik vandaag |
+| `solar_entity` | `sensor.zonneplan_yield_today` | Zonopbrengst vandaag |
+| `show_ring` | `true` | Cirkel tonen |
+| `show_tiles` | `true` | Tegels tonen |
+| `show_return` | `true` | Terugleverprijs (geel) tonen |
+| `load_font` | `true` | Lettertype van internet laden |
+
+Sensoren die niet bestaan, worden verborgen. Wil je een onderdeel zelf weglaten, zet de optie dan op `false`, bijvoorbeeld `solar_entity: false`.
+
+## Goed om te weten
+
+- **De terugleverprijs is een schatting.** Zonneplan geeft hem niet door; de integratie berekent hem uit de afnameprijs, zonder btw en energiebelasting en overdag inclusief Zonnebonus. De grens van 7.500 kWh per jaar telt niet mee. [Zo rekent de integratie](https://github.com/fsaris/home-assistant-zonneplan-one#how-the-return-price-is-estimated).
+- **Lichtgroen en donkergroen:** een uur is donkergroen als het duurder is dan het gemiddelde van de komende uren. Dat kan iets afwijken van de app.
+- **Lettertype:** [Instrument Sans](https://github.com/Instrument/instrument-sans) (SIL Open Font License) wordt geladen via jsDelivr. Zet `load_font: false` als je dat niet wilt; dan gebruikt de kaart het lettertype van Home Assistant.
+
+Gemaakt met hulp van AI (Claude). Ik gebruik de kaart zelf en deel hem zoals hij is, zonder garantie op ondersteuning.
+
+## Licentie
+
+[MIT](LICENSE)
