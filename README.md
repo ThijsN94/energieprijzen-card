@@ -1,5 +1,7 @@
 # Energieprijzen Card
 
+[![Nieuwste versie](https://img.shields.io/github/v/release/ThijsN94/energieprijzen-card?label=versie)](https://github.com/ThijsN94/energieprijzen-card/releases/latest) [![Downloads](https://img.shields.io/github/downloads/ThijsN94/energieprijzen-card/total?label=downloads)](https://github.com/ThijsN94/energieprijzen-card/releases)
+
 Kaart voor Home Assistant met je dynamische stroomprijzen per uur en per kwartier, inclusief wat je krijgt als je teruglevert.
 
 > **Onofficieel.** Deze kaart is een hobbyproject, niet gemaakt door of verbonden aan Zonneplan. Het uiterlijk is geïnspireerd op hun app.
