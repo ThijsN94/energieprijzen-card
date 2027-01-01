@@ -44,7 +44,7 @@ De kaart leest alleen sensoren en schakelt niets.
 **Handmatig**
 
 1. Zet `energieprijzen-card.js` in de map `www` van Home Assistant.
-2. Voeg bij *Instellingen > Dashboards > Bronnen* `/local/energieprijzen-card.js?v=1.1.1` toe als JavaScript-module. Verhoog het nummer bij elke update.
+2. Voeg bij *Instellingen > Dashboards > Bronnen* `/local/energieprijzen-card.js?v=1.1.2` toe als JavaScript-module. Verhoog het nummer bij elke update.
 
 ## Gebruiken
 

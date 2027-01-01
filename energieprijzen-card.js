@@ -1,10 +1,10 @@
 /*!
- * energieprijzen-card 1.1.1
+ * energieprijzen-card 1.1.2
  * Onofficiële kaart voor Home Assistant: uur- en kwartierprijzen uit de integratie "zonneplan_one".
  * Leest alleen sensoren en schakelt niets. Niet gemaakt door of verbonden aan Zonneplan.
  * MIT-licentie - https://github.com/ThijsN94/energieprijzen-card
  */
-const EP_VERSION = '1.1.1';
+const EP_VERSION = '1.1.2';
 // Lettertype: Instrument Sans (SIL Open Font License 1.1); zonder internet valt de kaart terug op het lettertype van Home Assistant
 const EP_FONT = new FontFace('Energieprijzen Sans', 'url(https://cdn.jsdelivr.net/npm/@fontsource-variable/instrument-sans@6.0.1/files/instrument-sans-latin-wght-normal.woff2)', { weight: '400 700' });
 const EP_CTX = document.createElement('canvas').getContext('2d');
@@ -236,7 +236,7 @@ class EnergieprijzenCard extends HTMLElement {
       .lay{position:absolute;inset:0 -12px 0 22px;overflow:hidden;pointer-events:none}
       .lay>*{position:absolute;left:0;top:0;will-change:transform}
       .vline{width:3.5px;margin-left:-1.75px;background:#808080;opacity:.4}
-      .arrow{position:absolute;left:-12px;width:38px;height:44px;min-height:0;padding:0;z-index:3;display:flex;align-items:center;justify-content:center;border-radius:12px}
+      .arrow{position:absolute;left:-12px;width:38px;height:44px;min-height:0;box-sizing:border-box;padding:0 0 14px;touch-action:pan-y;z-index:3;display:flex;align-items:center;justify-content:center;border-radius:12px}
       .arrow svg{width:calc(24*var(--u));height:calc(42*var(--u));fill:none;stroke:var(--ep-sub);opacity:.7;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
       .arrow.back svg{transform:scaleX(-1)}
       .seg button:disabled{opacity:.45;cursor:default}
@@ -338,7 +338,19 @@ class EnergieprijzenCard extends HTMLElement {
     }, { passive: true });
     // pijltje: wissel tussen vanaf nu en terugkijken; na een minuut vanzelf terug
     const idle = () => { clearTimeout(this._idle); if (this._past) this._idle = setTimeout(() => (this._sel !== null ? idle() : this._toNow()), 60000); };
-    $('.arrow').addEventListener('click', () => {
+    const ar = $('.arrow');
+    let slid = false;
+    ar.addEventListener('touchstart', (ev) => { const p = ev.touches[0]; slid = false; start = ev.touches.length > 1 ? null : { x: p.clientX, y: p.clientY }; }, { passive: true });
+    ar.addEventListener('touchmove', (ev) => {
+      if (!start) return;
+      const p = ev.touches[0], dx = Math.abs(p.clientX - start.x), dy = Math.abs(p.clientY - start.y);
+      if (lock) follow(p.clientX);
+      else if (dx > 10 && dx > dy) { slid = true; grab(p.clientX); }
+      else if (dy > 10) start = null;
+    }, { passive: true });
+    for (const e of ['touchend', 'touchcancel']) ar.addEventListener(e, () => { if (slid) stop(); start = null; });
+    ar.addEventListener('click', () => {
+      if (slid) { slid = false; return; }
       this._past = !this._past; this._sel = null;
       if (this._past) this._block = 0;
       this._render(); idle();
@@ -505,7 +517,8 @@ class EnergieprijzenCard extends HTMLElement {
     const W = Math.ceil(x(tEnd));
     this._g = { t0, pxh, items, x, y, hour, bot, width, cur };
 
-    const step = hi - lo > 60 ? 20 : 10;
+    // hooguit een stuk of negen lijnen, ook bij extreme prijzen
+    const step = hi - lo <= 60 ? 10 : [20, 50, 100, 200, 500, 1000].find((v) => (hi - lo) / v <= 8) || 2000;
     let axis = '', s = '', hrs = '', rels = '';
     const edge = Math.max(0, past ? x(cur.t - back * EP_HOUR) : x(cur.t) - pxh * (hour ? 2 : 1.4)); // linkerrand in beeld
     for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
@@ -616,33 +629,40 @@ class EnergieprijzenCard extends HTMLElement {
     }
 
     // ballonnen
-    const placed = [];
-    const bubble = (i, text) => {
+    const bh = Math.round(79 * u), pad = 54 * u, xl = this._homeX + 1, xr = this._homeX + view - 5;
+    const plan = (i) => {
       // groen = prijs, geel eronder = terugleververgoeding
-      const rows = [[text, '']].concat(i.r === null ? [] : [[this._ct(i.r), 'back']]);
-      const bh = Math.round(79 * u), pad = 54 * u;
-      const w = Math.max(...rows.map((l) => textW(l[0]))) + pad, h = rows.length * (bh + 3) - 3, cx = mid(i), py = y(Math.max(i.p, 0));
-      const bx = Math.min(Math.max(cx - w / 2, 1), W - w - 1);
-      const below = i.p < 0, tip = below ? y(deep(i)) : py;
-      let by = below ? tip + 10 : py - 14 - h - (hour ? 0 : 10);
-      if (!below) for (const q of placed) if (bx < q.x + q.w + 4 && bx + w + 4 > q.x && by < q.y + q.h + 4 && by + h + 4 > q.y) by = q.y - h - 5;
-      by = Math.max(1, by);
-      placed.push({ x: bx, y: by, w, h });
-      return `<line class="stem" x1="${cx}" x2="${cx}" y1="${below ? by : by + h}" y2="${tip}"/>` + rows.map(([t, c], n) => {
-        const lw = textW(t) + pad, lx = Math.min(Math.max(cx - lw / 2, 1), W - lw - 1), ly = by + n * (bh + 3);
+      const rows = [[this._ct(i.p), '']].concat(i.r === null ? [] : [[this._ct(i.r), 'back']]);
+      const w = Math.max(...rows.map((l) => textW(l[0]))) + pad, h = rows.length * (bh + 3) - 3, cx = mid(i);
+      const below = i.p < 0, tip = below ? y(deep(i)) : y(i.p);
+      return { rows, w, h, cx, below, tip, x: Math.max(xl, Math.min(cx - w / 2, xr - w)), y: Math.max(1, below ? tip + 10 : tip - 14 - h - (hour ? 0 : 10)) };
+    };
+    const bubble = (b) => {
+      // schuift een ballon opzij, dan wijst het lijntje schuin naar zijn eigen punt
+      const sx = Math.max(b.x + 12, Math.min(b.cx, b.x + b.w - 12));
+      return `<line class="stem" x1="${sx}" x2="${b.cx}" y1="${b.below ? b.y : b.y + b.h}" y2="${b.tip}"/>` + b.rows.map(([t, c], n) => {
+        const lw = textW(t) + pad, lx = b.x + (b.w - lw) / 2, ly = b.y + n * (bh + 3);
         return `<g class="bub ${c}"><rect x="${lx}" y="${ly}" width="${lw}" height="${bh}" rx="${bh / 2}"/><text x="${lx + lw / 2}" y="${ly + bh / 2 + 14.5 * u}" text-anchor="middle">${t}</text></g>`;
       }).join('');
     };
     if (!this._block) {
       const mn = future.reduce((a, b) => (b.p < a.p ? b : a)), mx = future.reduce((a, b) => (b.p > a.p ? b : a));
-      s += bubble(mn, this._ct(mn.p));
-      if (mx !== mn) s += bubble(mx, this._ct(mx.p));
+      const a = plan(mn), b = plan(mx);
+      const clash = () => mx !== mn && b.x < a.x + a.w + 4 && b.x + b.w + 4 > a.x && b.y < a.y + a.h + 4 && b.y + b.h + 4 > a.y;
+      // eerst de duurste erboven; is daar geen plek, dan naast elkaar
+      if (clash() && !b.below && a.y - b.h - 5 >= 1) b.y = a.y - b.h - 5;
+      if (clash()) {
+        const [l, r] = a.cx <= b.cx ? [a, b] : [b, a];
+        l.x = Math.max(xl, Math.min(l.x, r.x - l.w - 5));
+        r.x = Math.min(xr - r.w, Math.max(r.x, l.x + l.w + 5));
+      }
+      s += bubble(a); if (mx !== mn) s += bubble(b);
     }
 
     const sc = $('.scroll'), keep = sc.scrollLeft;
     sc.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Stroomprijzen, nu ${this._ct(cur.p)}">${s}</svg>`;
     // thuispositie: bij eerste keer, andere weergave, nieuwe breedte of nieuw uur/kwartier
-    $('.arrow').style.top = base - 1 + 'px';
+    $('.arrow').style.top = base + 6 + 'px';
     const hk = [this._m, past, width, cur.t, this._block, last].join('|');
     if (this._goBest || !this._home || this._hk !== hk) sc.scrollLeft = this._homeX;
     else sc.scrollLeft = keep;

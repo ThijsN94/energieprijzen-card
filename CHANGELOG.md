@@ -1,5 +1,14 @@
 # Wijzigingen
 
+## 1.1.2 (1 januari 2027)
+
+**Verbeterd**
+- Bij heel hoge prijzen (vanaf ongeveer € 2 per kWh) past de schaal zich aan, zodat de lijnen en getallen leesbaar blijven.
+
+**Opgelost**
+- De ballonnetjes met de laagste en hoogste prijs vallen niet meer over elkaar of half buiten beeld.
+- Vegen over de grafiek werkt nu ook als je vlak boven of op het pijltje begint.
+
 ## 1.1.1 (1 januari 2027)
 
 **Verbeterd**
