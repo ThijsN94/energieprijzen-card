@@ -1,10 +1,10 @@
 /*!
- * energieprijzen-card 1.0.7
+ * energieprijzen-card 1.0.8
  * Onofficiële kaart voor Home Assistant: uur- en kwartierprijzen uit de integratie "zonneplan_one".
  * Leest alleen sensoren en schakelt niets. Niet gemaakt door of verbonden aan Zonneplan.
  * MIT-licentie - https://github.com/ThijsN94/energieprijzen-card
  */
-const EP_VERSION = '1.0.7';
+const EP_VERSION = '1.0.8';
 // Lettertype: Instrument Sans (SIL Open Font License 1.1); zonder internet valt de kaart terug op het lettertype van Home Assistant
 const EP_FONT = new FontFace('Energieprijzen Sans', 'url(https://cdn.jsdelivr.net/npm/@fontsource-variable/instrument-sans@6.0.1/files/instrument-sans-latin-wght-normal.woff2)', { weight: '400 700' });
 const EP_CTX = document.createElement('canvas').getContext('2d');
@@ -415,7 +415,7 @@ class EnergieprijzenCard extends HTMLElement {
     const entity = this._id(this._m + '_entity');
     $('.mode').style.display = view0.both ? '' : 'none';
     const now = Date.now();
-    const key = [this._m, this._block, !!this._past, width, Math.floor(now / (EP_HOUR / 4))].join('|');
+    const key = [this._m, this._block, !!this._past, width, Math.floor(now / (EP_HOUR / 12))].join('|');
     const st = this._hass.states[entity], sq = this._hass.states[this._id('quarter_entity')];
     if (key === this._key && st === this._st && sq === this._sq) return;
     this._key = key; this._st = st; this._sq = sq;
@@ -499,7 +499,7 @@ class EnergieprijzenCard extends HTMLElement {
       if (h % 3 === 0 && tx > edge + 8) hrs += `<text x="${tx}" y="${base + 26}" text-anchor="middle">${String(h).padStart(2, '0')}</text>`;
     }
 
-    const h0 = Math.floor(cur.t / EP_HOUR) * EP_HOUR;
+    const h0 = hour ? cur.t : now; // bij kwartieren telt de rij vanaf het moment zelf
     for (let t = h0, n = 0; t < tEnd; t += EP_HOUR, n++) {
       if (n % 2 && pxh < (n > 10 ? 26 : 13)) continue;
       rels += `<text class="rel" x="${x(t) + (hour ? pxh / 2 : 0)}" y="${base + 25}" text-anchor="middle">${n || 'nu'}</text>`;
@@ -552,7 +552,7 @@ class EnergieprijzenCard extends HTMLElement {
       s += `<path d="${line(future.filter(inBest))}" fill="none" stroke="url(#ln)" stroke-width="1.6"/>`;
       const lp = items[items.length - 1].p;
       s += `<line x1="${x(last)}" x2="${W}" y1="${y(lp)}" y2="${y(lp)}" stroke="var(--ep-past)" stroke-width="2" stroke-dasharray="2 4"/>`;
-      s += `<circle cx="${x(cur.t)}" cy="${y(cur.p)}" r="4.5" fill="var(--card-background-color,#fff)" stroke="var(--ep-high)" stroke-width="2"/>`;
+      s += `<circle cx="${x(now)}" cy="${y(cur.p)}" r="4.5" fill="var(--card-background-color,#fff)" stroke="var(--ep-high)" stroke-width="2"/>`;
     }
 
     if (hour) { const cx = mid(cur), ty = y(Math.max(cur.p, 0)) - 3; s += `<path class="tri" d="M${cx - 5} ${ty - 8}h10l-5 8z"/>`; }
@@ -567,18 +567,25 @@ class EnergieprijzenCard extends HTMLElement {
       const won = future.filter(inBest), rs = won.filter((i) => i.r !== null);
       const min = Math.floor((best.t - now) / 60000);
       const wait = min < 0 ? 'nu' : min < 60 ? `+${min} min` : `+${Math.floor(min / 60)} uur`;
-      const text = `${epTime(best.t)} tot ${epTime(best.end)} uur · ${wait} · ${this._ct(best.avg)}`;
-      const back = rs.length === won.length ? this._ct(rs.reduce((q, i) => q + i.r, 0) / rs.length) : '';
-      EP_CTX.font = `500 ${45 * u}px ${getComputedStyle($('ha-card')).fontFamily}`;
-      const tw = EP_CTX.measureText(text).width, rw = back ? EP_CTX.measureText(back).width + 52 * u : 0;
-      const pad = 32 * u, bwid = tw + rw + 2 * pad, bh = 99 * u;
+      // tekst, dan per prijs een gekleurd streepje; past het niet, dan iets kleiner
+      const head = `${epTime(best.t)} tot ${epTime(best.end)} uur · ${wait}`;
+      const prices = [[best.avg, best.avg > mean ? '--ep-high' : '--ep-low']];
+      if (rs.length === won.length) prices.push([rs.reduce((q, i) => q + i.r, 0) / rs.length, '--ep-ret']);
+      const font = getComputedStyle($('ha-card')).fontFamily;
+      const wid = (t) => { EP_CTX.font = `500 ${45 * u}px ${font}`; return EP_CTX.measureText(t).width; };
+      const pad = 32 * u, full = 2 * pad + wid(head) + prices.reduce((q, [v]) => q + 54 * u + wid(this._ct(v)), 0);
+      const k = Math.min(1, (view - 10) / full), bwid = full * k, bh = 99 * u;
       const xa = x(best.t), xb = x(best.end), cx = (xa + xb) / 2;
       const yt = Math.max(y(Math.max(0, ...won.map((i) => i.p))) - 14, bh + 12);
       const bx = Math.min(Math.max(cx - bwid / 2, this._homeX + 2), this._homeX + view - bwid - 8), by = yt - 12 - bh;
-      const base1 = by + bh / 2 + 16 * u;
+      const mid1 = by + bh / 2, ty = mid1 + 16 * u * k;
       s += `<g class="blkbar"><path d="M${xa} ${y(Math.max(0, won[0].p))}V${yt}H${xb}V${y(Math.max(0, won[won.length - 1].p))}M${cx} ${yt}V${by + bh}"/>
-        <rect x="${bx}" y="${by}" width="${bwid}" height="${bh}" rx="${36 * u}"/><text x="${bx + pad}" y="${base1}">${text}</text>`;
-      if (back) s += `<rect x="${bx + pad + tw + 24 * u}" y="${by + bh / 2 - 18 * u}" width="${18 * u}" height="${36 * u}" rx="${9 * u}" style="fill:var(--ep-ret)"/><text x="${bx + pad + tw + 52 * u}" y="${base1}">${back}</text>`;
+        <rect x="${bx}" y="${by}" width="${bwid}" height="${bh}" rx="${36 * u}"/><text x="${bx + pad * k}" y="${ty}" style="font-size:${45 * u * k}px">${head}</text>`;
+      let px = bx + (pad + wid(head)) * k;
+      for (const [v, c] of prices) {
+        s += `<rect x="${px + 24 * u * k}" y="${mid1 - 18 * u}" width="${20 * u * k}" height="${36 * u}" rx="${10 * u * k}" style="fill:var(${c})"/><text x="${px + 54 * u * k}" y="${ty}" style="font-size:${45 * u * k}px">${this._ct(v)}</text>`;
+        px += (54 * u + wid(this._ct(v))) * k;
+      }
       s += '</g>';
     }
 

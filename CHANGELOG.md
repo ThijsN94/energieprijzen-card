@@ -1,5 +1,13 @@
 # Wijzigingen
 
+## 1.0.8 (1 januari 2027)
+
+**Verbeterd**
+- In het balkje van de goedkoopste uren staat nu een groen streepje voor de prijs die je betaalt, naast het gele voor terugleveren.
+
+**Opgelost**
+- Bij kwartierprijzen stond "nu" onder de grafiek bij het begin van het uur. Het staat nu recht onder het rondje, en de uren erachter tellen vanaf dat moment.
+
 ## 1.0.7 (1 januari 2027)
 
 **Nieuw**
