@@ -23,7 +23,8 @@ jobs:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
       - name: Bestand van deze versie ophalen
-        run: gh api "repos/$GH_REPO/contents/energieprijzen-card.js?ref=$TAG" -H "Accept: application/vnd.github.raw" > energieprijzen-card.js
+        run: |
+          gh api "repos/$GH_REPO/contents/energieprijzen-card.js?ref=$TAG" -H "Accept: application/vnd.github.raw" > energieprijzen-card.js
       - name: Controleren
         run: |
           node --check energieprijzen-card.js
