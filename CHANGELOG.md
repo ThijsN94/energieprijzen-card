@@ -1,0 +1,53 @@
+# Wijzigingen
+
+## 1.0.7 (1 januari 2027)
+
+**Nieuw**
+- Pijltje linksonder om de afgelopen 22 uur te bekijken. Dit vervangt het slepen van de grafiek.
+- Instelling `decimals`: kies 0, 1 of 2 decimalen voor prijzen in centen.
+
+**Verbeterd**
+- Prijzen aflezen gaat sneller: je schuift meteen met je vinger over de grafiek.
+
+## 1.0.6 (1 januari 2027)
+
+**Verbeterd**
+- Zodra de prijzen van morgen bekend zijn, passen vandaag en morgen samen in beeld.
+
+## 1.0.5 (1 januari 2027)
+
+**Nieuw**
+- Balkje boven de goedkoopste 1, 2, 3, 4 of 6 uur met de tijden, hoe lang het nog duurt, de gemiddelde prijs en de gemiddelde terugleverprijs.
+
+**Verbeterd**
+- Bij een gekozen aantal uren worden de andere uren grijs en zoomt de grafiek uit.
+
+## 1.0.4 (1 januari 2027)
+
+**Nieuw**
+- De ring draait sneller als je meer verbruikt. De bliksem knippert in hetzelfde tempo mee.
+
+## 1.0.3 (1 januari 2027)
+
+**Nieuw**
+- De meter van Zonneplan wordt automatisch herkend als je geen eigen P1-meter hebt.
+- Een vermogenssensor in kW werkt ook.
+
+**Verbeterd**
+- Zonneplan-sensoren worden ook gevonden als ze een andere naam hebben.
+
+## 1.0.2 (1 januari 2027)
+
+**Verbeterd**
+- Bij het toevoegen van de kaart zijn de gevonden sensoren al ingevuld, met uitleg onder de velden.
+
+**Opgelost**
+- Schakelaars in de editor konden uit lijken te staan terwijl ze aan waren.
+
+## 1.0.1 (1 januari 2027)
+
+Eerste openbare versie.
+- Stroomprijzen per uur en per kwartier, met de terugleverprijs in geel.
+- De goedkoopste 1, 2, 3, 4 of 6 uur achter elkaar.
+- Actueel vermogen, aandeel groene stroom, kosten, verbruik en zonopbrengst van vandaag.
+- Licht en donker thema, en ondersteuning voor negatieve prijzen.
