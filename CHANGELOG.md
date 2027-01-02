@@ -1,5 +1,17 @@
 # Wijzigingen
 
+## 2.1.0 (2 januari 2027)
+
+**Nieuw in Energie-inzichten**
+- Gas telt mee op het tabblad Kosten, met een eigen regel en cirkel. Liever alleen stroom? Zet dan in de instellingen *Gas meetellen bij Kosten* uit.
+- Veeg over de grafiek, of houd hem ingedrukt, en je ziet de waarde boven de staaf. Met een muis ga je er gewoon overheen.
+- Tik op een staaf om die maand of dag te openen.
+- Veeg naast de grafiek naar links of rechts voor een ander tabblad.
+
+**Let op**
+- De gaskosten zijn berekend met je verbruik en de gasprijs, en kunnen iets afwijken van de app. Gas van voor de installatie van Zonneplan ONE telt meestal niet mee, omdat de gasprijs toen niet is bewaard. Dat staat dan onder de kaart.
+- Gas is alleen met testgegevens getest. Klopt er iets niet, meld het dan op GitHub.
+
 ## 2.0.1 (2 januari 2027)
 
 **Opgelost in Energie-inzichten**

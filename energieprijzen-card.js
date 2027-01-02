@@ -1,11 +1,11 @@
 /*!
- * energieprijzen-card 2.0.1
+ * energieprijzen-card 2.1.0
  * Twee onofficiële kaarten voor Home Assistant bij de integratie "zonneplan_one":
  * energieprijzen-card (uur- en kwartierprijzen) en energie-inzichten-card (kosten en verbruik per dag, maand en jaar).
  * Er wordt niets geschakeld. Alleen de knop "Oudere gegevens ophalen" start een actie van de integratie. Niet gemaakt door of verbonden aan Zonneplan.
  * MIT-licentie - https://github.com/ThijsN94/energieprijzen-card
  */
-const EP_VERSION = '2.0.1';
+const EP_VERSION = '2.1.0';
 // Lettertype: Instrument Sans (SIL Open Font License 1.1); zonder internet valt de kaart terug op het lettertype van Home Assistant
 const EP_CTX = document.createElement('canvas').getContext('2d');
 const EP_HOUR = 3600000;
@@ -822,24 +822,25 @@ class EnergieInzichtenCard extends HTMLElement {
     this._tab = this._tab || this._c.default_tab; this._per = this._per || this._c.default_period; this._at = this._at || new Date();
     if (!this.shadowRoot) this._build();
     // andere keuze in de instellingen: opnieuw zoeken wat er te tonen is
-    const pick = JSON.stringify(['solar_entity', 'battery_entity', 'show_solar', 'show_control', 'show_gas', 'show_battery', 'show_charge'].map((k) => (this._c[k] === undefined ? null : this._c[k])));
+    const pick = JSON.stringify(['solar_entity', 'battery_entity', 'show_solar', 'show_control', 'show_gas', 'gas_in_cost', 'show_battery', 'show_charge'].map((k) => (this._c[k] === undefined ? null : this._c[k])));
     if (this._picked !== undefined && this._picked !== pick && this._hass) { this._cache = {}; this._xc = {}; this._start(); }
     this._picked = pick;
     if (this._c.load_font && typeof EP_FONT !== 'undefined') EP_FONT.load().then((f) => document.fonts.add(f)).catch(() => {});
     this._draw();
   }
-  static getStubConfig() { return { default_tab: 'cost', default_period: 'day', show_solar: true, show_control: true, show_gas: true, show_battery: true, show_charge: true, show_fetch: true, load_font: true }; }
+  static getStubConfig() { return { default_tab: 'cost', default_period: 'day', show_solar: true, show_control: true, show_gas: true, gas_in_cost: true, show_battery: true, show_charge: true, show_fetch: true, load_font: true }; }
   static getConfigForm() {
-    const labels = { default_tab: 'Eerste tab', default_period: 'Eerste periode', solar_entity: 'Zonopbrengst vandaag', battery_entity: 'Batterijpercentage', show_solar: 'Live opwek, Modus en Systeem tonen', show_control: 'Energiesturing tonen', show_gas: 'Gas tonen', show_battery: 'Batterij tonen', show_charge: 'Laadpaal tonen', show_fetch: 'Knop om oudere gegevens op te halen', load_font: 'Eigen lettertype gebruiken' };
+    const labels = { default_tab: 'Eerste tab', default_period: 'Eerste periode', solar_entity: 'Zonopbrengst vandaag', battery_entity: 'Batterijpercentage', show_solar: 'Live opwek, Modus en Systeem tonen', show_control: 'Energiesturing tonen', show_gas: 'Gas tonen', gas_in_cost: 'Gas meetellen bij Kosten', show_battery: 'Batterij tonen', show_charge: 'Laadpaal tonen', show_fetch: 'Knop om oudere gegevens op te halen', load_font: 'Eigen lettertype gebruiken' };
     const list = (o) => ({ select: { mode: 'dropdown', options: Object.entries(o).map(([value, label]) => ({ value, label })) } });
     return {
       schema: [{ name: 'default_tab', selector: list(EI_TABS) }, { name: 'default_period', selector: list({ day: 'Dag', month: 'Maand', year: 'Jaar' }) },
-        { name: 'solar_entity', selector: { entity: { domain: 'sensor' } } }, { name: 'battery_entity', selector: { entity: { domain: 'sensor' } } }, ...['show_solar', 'show_control', 'show_gas', 'show_battery', 'show_charge', 'show_fetch'].map((name) => ({ name, default: true, selector: { boolean: {} } })), { name: 'load_font', default: true, selector: { boolean: {} } }],
+        { name: 'solar_entity', selector: { entity: { domain: 'sensor' } } }, { name: 'battery_entity', selector: { entity: { domain: 'sensor' } } }, ...['show_solar', 'show_control', 'show_gas', 'gas_in_cost', 'show_battery', 'show_charge', 'show_fetch'].map((name) => ({ name, default: true, selector: { boolean: {} } })), { name: 'load_font', default: true, selector: { boolean: {} } }],
       computeLabel: (s) => labels[s.name],
       computeHelper: (s) => ({
         show_solar: 'Knoppen op het tabblad Zon. Werkt vanzelf met zonnepanelen van Zonneplan. Je kunt er alleen mee kijken, niet schakelen.',
         show_control: 'Zet eerst in Zonneplan ONE de sensor Powerplay totaal aan, bij elke zonnepaneelinstallatie. Die staat standaard uit. Je vindt hem bij Instellingen > Apparaten en diensten > Zonneplan ONE.',
         show_gas: 'Werkt vanzelf als Zonneplan ONE je gasverbruik doorgeeft. Je hoeft niets aan te zetten.',
+        gas_in_cost: 'Telt je gas mee op het tabblad Kosten. Werkt alleen als het tabblad Gas aanstaat.',
         show_battery: 'Werkt vanzelf met een Zonneplan-batterij. Zet voor het vermogen en de kleuren in de grafiek eerst in Zonneplan ONE de sensoren Vermogen en Powerplay-scenario aan. Die staan standaard uit.',
         show_charge: 'Werkt vanzelf met een Zonneplan-laadpaal. Zet voor het laadvermogen eerst in Zonneplan ONE de sensor Laadpaalvermogen aan. Die staat standaard uit.',
         show_fetch: 'De knop staat onderaan de kaart. Alleen beheerders zien hem.',
@@ -979,17 +980,21 @@ class EnergieInzichtenCard extends HTMLElement {
     } catch (err) { return []; }
   }
   // kosten van gas of laden: per uur verbruik maal de prijs van dat uur, alleen opgehaald als je dat tabblad bekijkt
+  _gasCost() { return !!(this._ids && this._ids.gas && this._price && this._price.gas && this._c.show_gas !== false && this._c.gas_in_cost !== false); }
   async _extra(refresh) {
-    const t = this._tab; if (!this._ids || !this._ids[t] || !this._price || !this._price[t]) return;
+    const t = this._tab, src = t === 'cost' && this._gasCost() ? 'gas' : t; if (!this._ids || !this._ids[src] || !this._price || !this._price[src]) return;
     const [a, b] = this._range(), key = t + this._per + a.getTime(); this._xc = this._xc || {};
     if (this._xc[key] && !refresh) return;
-    const id = this._ids[t], pid = this._price[t], ask = async (i, type) => ((await this._hass.callWS({ type: 'recorder/statistics_during_period', start_time: a.toISOString(), end_time: b.toISOString(), statistic_ids: [i], period: 'hour', types: [type], units: { energy: 'kWh', volume: 'm³' } }))[i] || []).filter((x) => typeof x[type] === 'number');
+    const id = this._ids[src], pid = this._price[src], ask = async (i, type) => ((await this._hass.callWS({ type: 'recorder/statistics_during_period', start_time: a.toISOString(), end_time: b.toISOString(), statistic_ids: [i], period: 'hour', types: [type], units: { energy: 'kWh', volume: 'm³' } }))[i] || []).filter((x) => typeof x[type] === 'number');
     try {
       const [q, p] = await Promise.all([ask(id, 'change'), ask(pid, 'mean')]), P = new Map(p.map((x) => [new Date(x.start).getTime(), x.mean]));
-      let all = 0, got = 0, cost = 0;
-      for (const x of q) { const v = Math.max(0, x.change), pr = P.get(new Date(x.start).getTime()); all += v; if (pr !== undefined) { got += v; cost += v * pr; } }
+      let all = 0, got = 0, cost = 0; const M = new Map(), slot = (d) => (this._per === 'day' ? d.getHours() : this._per === 'year' ? d.getMonth() : d.getDate() - 1);
+      for (const x of q) { const v = Math.max(0, x.change), pr = P.get(new Date(x.start).getTime()); all += v; if (pr !== undefined) { got += v; cost += v * pr; } const dd = new Date(x.start), k = this._per === 'year' ? dd.getMonth() * 100 + dd.getDate() : slot(dd), m = M.get(k) || [0, 0, 0]; m[0] += v; if (pr !== undefined) { m[1] += v; m[2] += v * pr; } M.set(k, m); }
       // ontbreekt van een klein deel de prijs, dan telt dat mee tegen het gemiddelde; ontbreekt er veel, dan geen bedrag
       this._xc[key] = got > 0 && got >= all * .9 ? { cost: cost * all / got, rate: cost / got * 100 } : { cost: null, rate: null };
+      // per uur, dag of maand, voor het tabblad Kosten: dagen (of uren) zonder gasprijs tellen niet mee
+      const Z = new Map(); for (const [k, [v, g, c]] of M) { const i = this._per === 'year' ? Math.floor(k / 100) : k, z = Z.get(i) || { q: 0, c: null, miss: false }; if (v <= 0.0005) z.c = z.c || 0; else if (g > 0 && g >= v * .9) { z.q += v; z.c = (z.c || 0) + c * v / g; } else z.miss = true; Z.set(i, z); }
+      this._xc[key].slots = Z;
     } catch (err) { this._xc[key] = { cost: null, rate: null }; }
     if (this._tab === t && t + this._per + this._range()[0].getTime() === key) this._draw();
   }
@@ -1013,7 +1018,7 @@ class EnergieInzichtenCard extends HTMLElement {
     const avg = P.filter((v) => v !== null).reduce((x, y) => x + y, 0) / P.filter((v) => v !== null).length;
     const split = (q, total) => { const U = q.reduce((x, y) => x + (y || 0), 0); if (!(U > 0)) return q.map(() => 0); const raw = q.map((v, i) => (v || 0) * (P[i] === null ? avg : P[i])), R = raw.reduce((x, y) => x + y, 0); return raw.map((v, i) => v + (total - R) * (q[i] || 0) / U); };
     const c = split(used, T.cost), p = D.s.back && T.paid ? split(D.s.back, T.paid) : null;
-    return used.map((v, i) => (v === null ? null : c[i] - (p ? p[i] : 0) - ((D.s.ctl && D.s.ctl[i]) || 0)));
+    return used.map((v, i) => (v === null ? null : c[i] - (p ? p[i] : 0) - ((D.s.ctl && D.s.ctl[i]) || 0) + ((D.s.gasCost && D.s.gasCost[i]) || 0)));
   }
 
   // gegevens van de gekozen periode: per vakje de waarden, en de totalen
@@ -1078,7 +1083,13 @@ class EnergieInzichtenCard extends HTMLElement {
       .when:disabled{cursor:default}.when svg{width:calc(42*var(--u));height:calc(42*var(--u));fill:none;stroke:var(--ep-sub);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
       .plot{position:relative;touch-action:pan-y}.plot svg{display:block;width:100%;overflow:visible}
       .plot text{fill:var(--ep-sub);font-size:calc(38*var(--u))}.plot .grid{stroke:color-mix(in srgb,var(--ep-sub) 26%,transparent);stroke-width:1}
-      .plot.load svg{opacity:.35}
+      .plot.load svg{opacity:.35}.plot svg:not(.pie){pointer-events:none}.plot{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+      .plot path{transition:opacity .15s}.plot path.on{opacity:.3}ha-card{touch-action:pan-y}ha-card.sw{overflow:hidden}
+      .plot .tip,.plot .vl,.plot .pt{animation:eitip .12s}@keyframes eitip{from{opacity:0}}
+      .plot .tip{position:absolute;top:calc(-24*var(--u));left:0;height:calc(99*var(--u));box-sizing:border-box;padding:0 calc(36*var(--u));border-radius:calc(36*var(--u));background:#2d2d2d;color:#fff;font-size:calc(45*var(--u));display:flex;align-items:center;gap:calc(38*var(--u));white-space:nowrap;pointer-events:none;z-index:2;font-variant-numeric:tabular-nums}
+      .plot .tip span{display:flex;align-items:center;gap:calc(16*var(--u))}.plot .tip i{width:calc(20*var(--u));height:calc(36*var(--u));border-radius:calc(10*var(--u))}
+      .plot .vl{position:absolute;top:0;left:calc(-3*var(--u));width:calc(6*var(--u));background:color-mix(in srgb,var(--ep-sub) 42%,transparent);pointer-events:none}
+      .plot .pt{position:absolute;left:calc(-15*var(--u));top:calc(-15*var(--u));width:calc(30*var(--u));height:calc(30*var(--u));box-sizing:border-box;border-radius:50%;border:2px solid var(--primary-background-color,#fff);pointer-events:none}.plot .pt[hidden]{display:none}
       .leg{display:flex;justify-content:center;gap:calc(50*var(--u));color:var(--ep-sub);font-size:calc(40*var(--u));height:calc(100*var(--u));align-items:center;white-space:nowrap}
       .leg i,.row i{display:inline-block;width:calc(20*var(--u));height:calc(36*var(--u));border-radius:calc(10*var(--u));margin-right:calc(22*var(--u));flex:none}
       .leg span{display:flex;align-items:center}.leg b{color:var(--ep-text);font-weight:550;margin-left:calc(14*var(--u))}
@@ -1130,15 +1141,15 @@ class EnergieInzichtenCard extends HTMLElement {
         <div class="busy" hidden><b></b><div class="pb"><i></i></div><p class="day"></p><p class="msg"></p><button class="done" hidden>Melding sluiten</button></div></div>
     </div></ha-card>`;
     const r = this.shadowRoot, $ = (q) => r.querySelector(q);
-    $('.tabs').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b) { this._tab = b.dataset.t; this._pick = null; this._anim = true; this._draw(); this._extra(); } });
+    $('.tabs').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b) { this._tab = b.dataset.t; this._pick = this._pin = null; this._anim = true; this._draw(); this._extra(); } });
     // kosten van een maand of jaar als staafjes of als cirkels, net als in de app
-    $('.view').addEventListener('click', () => { const k = this._per === 'day' ? 'dag' : 'maand'; this._pie[k] = !this._pie[k]; eiStore('cirkels', this._pie); this._pick = null; this._anim = true; this._draw(); });
+    $('.view').addEventListener('click', () => { const k = this._per === 'day' ? 'dag' : 'maand'; this._pie[k] = !this._pie[k]; eiStore('cirkels', this._pie); this._pick = this._pin = null; this._anim = true; this._draw(); });
     $('.links').addEventListener('click', (ev) => {
       const b = ev.target.closest('button'); if (!b) return; const k = b.dataset.k, pv = this._pv;
       if (pv.length > 1 && b.dataset.i === undefined) { this._open = this._open === k ? null : k; this._links(); return; }
       const id = pv[+(b.dataset.i || 0)][k]; if (id) this.dispatchEvent(new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId: id } }));
     });
-    $('.sub').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b) { this._act = b.dataset.s === 'a'; this._pick = null; this._anim = true; this._draw(); } });
+    $('.sub').addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b) { this._act = b.dataset.s === 'a'; this._pick = this._pin = null; this._anim = true; this._draw(); } });
     $('.per').addEventListener('click', (ev) => {
       const b = ev.target.closest('button'); if (!b || b.dataset.p === this._per) return;
       // kijk je naar nu, dan blijf je bij nu; anders begin je vooraan in de gekozen periode (of bij het aangetikte vakje)
@@ -1160,17 +1171,69 @@ class EnergieInzichtenCard extends HTMLElement {
     $('.fetch .yes').addEventListener('click', () => { if (this._resume) { this._box = false; this._fetchOld(this._resume); return; } const v = $('.box input').value; if (/^20\d\d-\d\d-\d\d$/.test(v) && new Date(v + 'T00:00') < new Date()) { this._box = false; this._fetchOld(EI_FETCH.filter(([k]) => k !== 'gas' || this._ids.gas).map((f) => ({ f, from: v }))); } });
     $('.fetch .done').addEventListener('click', () => { this._job = EI_JOB = null; eiStore('melding', null); this._draw(); });
     $('.when').addEventListener('click', () => { if (!this._isNow()) { this._at = new Date(); this._go(); } });
-    // aantikken of vegen: laat de waarde van dat vakje zien
-    const at = (x, toggle) => {
-      const g = this._g; if (!g) return;
-      const i = Math.floor((x - $('.plot').getBoundingClientRect().left - g.left) / g.w);
-      const p = i < 0 || i >= g.n ? null : toggle && i === this._pick ? null : i;
-      if (p !== this._pick) { this._pick = p; this._draw(); }
+    // vegen laat de waarde zien zolang je vinger op de grafiek ligt; na aantikken blijft hij staan
+    const pl = $('.plot'), slotAt = (x) => { const g = this._g; if (!g) return null; return Math.max(0, Math.min(g.n - 1, Math.floor((x - pl.getBoundingClientRect().left - g.left) / g.w))); };
+    const show = (p) => { if (p !== this._pick) { this._pick = p; this._mark(); } };
+    let from = null, slide = false, slid = -1e4, hold = 0;
+    const end = () => { clearTimeout(hold); if (slide) { slide = false; slid = performance.now(); this._pin = null; show(null); } from = null; };
+    pl.addEventListener('touchstart', (ev) => {
+      end(); if (ev.touches.length !== 1 || !this._info) return;
+      from = { x: ev.touches[0].clientX, y: ev.touches[0].clientY }; hold = setTimeout(() => { if (from) { slide = true; show(slotAt(from.x)); } }, 220);
+    }, { passive: true });
+    pl.addEventListener('touchmove', (ev) => {
+      if (!from) return;
+      const t = ev.touches[0], dx = Math.abs(t.clientX - from.x), dy = Math.abs(t.clientY - from.y);
+      if (!slide && dx > 6 && dx > dy) { clearTimeout(hold); slide = true; } else if (!slide && dy > 10) { clearTimeout(hold); from = null; return; }
+      if (slide) show(slotAt(t.clientX));
+    }, { passive: true });
+    for (const e of ['touchend', 'touchcancel']) pl.addEventListener(e, end);
+    pl.addEventListener('contextmenu', (ev) => ev.preventDefault());
+    // tikken op een staaf opent die maand of dag; op de dag zelf blijft de waarde staan
+    pl.addEventListener('click', (ev) => {
+      if (performance.now() - slid < 400 || !this._info) return;
+      const i = slotAt(ev.clientX); if (i === null) return;
+      if (this._per === 'day') { this._pin = this._pin === i ? null : i; show(this._pin); return; }
+      const [a] = this._range(), d = this._per === 'year' ? new Date(a.getFullYear(), i, 1) : new Date(a.getFullYear(), a.getMonth(), i + 1);
+      if (d > new Date()) return;
+      this._at = d; this._per = this._per === 'year' ? 'month' : 'day'; this._go();
+    });
+    // zijwaarts vegen naast de grafiek: naar het tabblad ernaast
+    const card = $('ha-card'), parts = () => [...$('.in').children].filter((e) => !e.classList.contains('tabs')), move = (x) => { for (const e of parts()) e.style.transform = x ? `translateX(${x}px)` : ''; };
+    let sw = null, go = 0;
+    const next = () => this._tabs[this._tabs.indexOf(this._tab) - Math.sign(go)];
+    card.addEventListener('touchstart', (ev) => {
+      const p = ev.composedPath(); sw = null; go = 0;
+      if (ev.touches.length !== 1 || !this._tabs || p.some((e) => e.classList && (e.classList.contains('tabs') || e.classList.contains('box') || (e === pl && this._info)))) return;
+      sw = { x: ev.touches[0].clientX, y: ev.touches[0].clientY, on: false };
+    }, { passive: true });
+    card.addEventListener('touchmove', (ev) => {
+      if (!sw) return;
+      const t = ev.touches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+      if (!sw.on) { if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { sw = null; return; } if (Math.abs(dx) < 12 || Math.abs(dx) <= Math.abs(dy)) return; sw.on = true; card.classList.add('sw'); }
+      go = dx; move(next() ? dx : dx / 4);
+    }, { passive: true });
+    const drop = (ok) => {
+      if (!sw) return; const on = sw.on, to = ok && Math.abs(go) > 60 ? next() : null, w = card.clientWidth; sw = null; if (!on) return;
+      const start = to ? go - Math.sign(go) * w : next() ? go : go / 4; move(0);
+      if (to) { this._tab = to; this._pick = this._pin = null; this._anim = true; this._draw(); this._extra(); }
+      const ms = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 220;
+      const done = parts().map((e) => e.animate([{ transform: `translateX(${start}px)` }, { transform: 'none' }], { duration: ms, easing: 'ease-out' }).finished); Promise.allSettled(done).then(() => { if (!sw) card.classList.remove('sw'); });
     };
-    $('.plot').addEventListener('click', (ev) => at(ev.clientX, true));
-    let sx = null;
-    $('.plot').addEventListener('touchstart', (ev) => { sx = ev.touches[0]; }, { passive: true });
-    $('.plot').addEventListener('touchmove', (ev) => { const t = ev.touches[0]; if (sx && Math.abs(t.clientX - sx.clientX) > 8 && Math.abs(t.clientX - sx.clientX) > Math.abs(t.clientY - sx.clientY)) at(t.clientX, false); }, { passive: true });
+    card.addEventListener('touchend', () => drop(true)); card.addEventListener('touchcancel', () => drop(false));
+    pl.addEventListener('pointermove', (ev) => { if (ev.pointerType === 'mouse') show(slotAt(ev.clientX)); });
+    pl.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') show(this._pin === undefined ? null : this._pin); });
+  }
+  // balkje met de waarde, en een lijn erbij; tekent de grafiek zelf niet opnieuw, dus het vegen loopt soepel
+  _mark() {
+    const el = this.shadowRoot.querySelector('.plot'), i = this._pick, on = this._info && this._g && i !== null && i !== undefined && i < this._g.n, d = on ? this._info(i) : null;
+    el.querySelectorAll('path[data-i]').forEach((p) => p.classList.toggle('on', !!d && +p.dataset.i === i));
+    let tip = el.querySelector('.tip'), ln = el.querySelector('.vl'), dot = el.querySelector('.pt');
+    if (!d) { for (const e of [tip, ln, dot]) if (e) e.remove(); return; }
+    if (!tip) { el.insertAdjacentHTML('beforeend', '<div class="vl"></div><div class="pt"></div><div class="tip"></div>'); tip = el.querySelector('.tip'); ln = el.querySelector('.vl'); dot = el.querySelector('.pt'); }
+    tip.innerHTML = `<span>${d.name}</span>` + d.items.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('');
+    tip.style.transform = `translateX(${Math.max(0, Math.min(el.clientWidth - tip.offsetWidth, d.x - tip.offsetWidth / 2))}px)`;
+    ln.style.transform = `translateX(${d.x}px)`; ln.style.height = d.h + 'px';
+    dot.hidden = d.y === undefined; if (d.y !== undefined) { dot.style.transform = `translate(${d.x}px,${d.y}px)`; dot.style.background = d.items[0][0]; }
   }
   // is het ophalen eerder gestopt? Bepaalt per soort vanaf welke dag het verder moet
   async _unfinished() {
@@ -1280,7 +1343,7 @@ const left = j.until && !j.end ? Math.max(0, Math.ceil((j.until - Date.now()) / 
     $('.done').hidden = !j.end;
   }
   _isNow() { const [a, b] = this._range(), t = Date.now(); return t >= a.getTime() && t < b.getTime(); }
-  _go() { this._pick = null; this._anim = true; this._draw(); this._load(false).catch(() => { this._error = 'De statistieken konden niet worden geladen.'; this._draw(); }); }
+  _go() { this._pick = this._pin = null; this._anim = true; this._draw(); this._load(false).catch(() => { this._error = 'De statistieken konden niet worden geladen.'; this._draw(); }); }
 
   _draw(loading) {
     if (!this.shadowRoot) return;
@@ -1312,10 +1375,17 @@ const left = j.until && !j.end ? Math.max(0, Math.ceil((j.until - Date.now()) / 
     const X = this._xc && this._xc[t + this._per + a.getTime()], H = $('.heroes'), S = D.s; let series = [], rows = '', title = '', note = '';
     if (t !== 'bat') $('.sub').hidden = true;
     if (t === 'cost') {
-      H.style.gridTemplateColumns = '1fr'; H.innerHTML = hero('c', 'Verbruikskosten', eiEur(T.net)).replace('<b>', '<b style="font-size:calc(72*var(--u))">');
+      // gas telt mee in het totaal, alleen waar ook de stroomkosten bekend zijn, dan klopt de optelling
+      const G = this._gasCost(), busy = G && !X; let gq = 0, gc = null, miss = false;
+      if (G && X) {
+        D.s.gasCost = S.gas.map((v, i) => { const known = this._per === 'day' ? T.cost !== null : S.cost[i] !== null, z = X.slots && X.slots.get(i); if (!known || v === null) return null; if (!z) { if (v > 0.0005) miss = true; return null; } if (z.miss) miss = true; if (z.c === null) return null; gq += z.q; gc = (gc || 0) + z.c; return z.c; });
+        if (T.net !== null && gc !== null) { T.net += gc; T.gasCost = gc; S.net = S.net.map((v, i) => (v === null ? null : v + (D.s.gasCost[i] || 0))); }
+      }
+      const net = busy && T.net !== null ? '…' : eiEur(T.net);
+      H.style.gridTemplateColumns = '1fr'; H.innerHTML = hero('c', 'Verbruikskosten', net).replace('<b>', '<b style="font-size:calc(72*var(--u))">');
       series = [{ name: 'Verbruikskosten', c: 'var(--bar)', v: S.net, f: eiEur }]; title = 'Kostenopbouw';
-      rows = row('var(--green)', 'Stroom', eiQty(T.q) + ' kWh', eiEur(T.cost)) + (this._ids.paid ? row('var(--yellow)', 'Teruglevering', (T.r ? eiQty(T.r) : '–') + ' kWh', eiEur(T.paid === null ? null : -T.paid)) : '') + ((this._ctl || []).length ? row('var(--purple)', 'Energiesturing', null, eiEur(T.cost === null ? null : -(T.ctl || 0))) : '') + row('', 'Verbruikskosten', null, eiEur(T.net), true);
-      note = (late('cost') ? `De kosten zijn pas bekend vanaf ${since('cost')}. ` : '') + (this._ids.costOld && a.getTime() < this._exact && T.cost !== null ? `Kosten van vóór ${new Date(this._exact).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' })} kunnen iets afwijken van de app. ` : '') + (D.tot.gap && !late('cost') ? `De kosten zijn pas bekend vanaf ${since('cost')}. ` : '') + 'Zonder gas en vaste kosten, zoals netbeheer.';
+      rows = row('var(--green)', 'Stroom', eiQty(T.q) + ' kWh', eiEur(T.cost)) + (this._ids.paid ? row('var(--yellow)', 'Teruglevering', (T.r ? eiQty(T.r) : '–') + ' kWh', eiEur(T.paid === null ? null : -T.paid)) : '') + ((this._ctl || []).length ? row('var(--purple)', 'Energiesturing', null, eiEur(T.cost === null ? null : -(T.ctl || 0))) : '') + (G ? row('var(--sky)', 'Gas', (gq ? eiQty(gq) : '–') + ' m³', busy ? '…' : eiEur(gc)) : '') + row('', 'Verbruikskosten', null, net, true);
+      note = (late('cost') ? `De kosten zijn pas bekend vanaf ${since('cost')}. ` : '') + (this._ids.costOld && a.getTime() < this._exact && T.cost !== null ? `Kosten van vóór ${new Date(this._exact).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' })} kunnen iets afwijken van de app. ` : '') + (D.tot.gap && !late('cost') ? `De kosten zijn pas bekend vanaf ${since('cost')}. ` : '') + (miss ? (gc === null ? 'Van deze periode is de gasprijs niet bewaard, dus gas telt niet mee. ' : 'Van een deel van deze periode is de gasprijs niet bewaard. Dat gas telt niet mee. ') : '') + (G && (gc !== null || busy) ? 'Gas is berekend met je verbruik en de gasprijs. Zonder vaste kosten, zoals netbeheer.' : 'Zonder gas en vaste kosten, zoals netbeheer.');
     } else if (t === 'power') {
       H.style.gridTemplateColumns = '1fr 1fr'; H.innerHTML = hero('big g', cap, eiQty(T.used), 'kWh').replace('<div', '<div style="grid-column:1/-1"') + hero('c', 'Kosten', eiEur(T.cost)) + hero('c', 'Gemiddeld tarief', ct(T.rate));
       series = [{ name: 'Stroomverbruik', c: 'var(--green)', v: S.used }].concat(this._ids.back ? [{ name: 'Teruglevering', c: 'var(--yellow)', v: S.back, neg: true }] : []); title = 'Jouw gemiddelde tarieven';
@@ -1394,22 +1464,20 @@ const left = j.until && !j.end ? Math.max(0, Math.ceil((j.until - Date.now()) / 
     });
     for (const q of parts) { const d = q.p.map((p) => `${x(p[0]).toFixed(1)} ${y(p[1]).toFixed(1)}`).join('L'); s += `<path d="M${x(q.p[0][0]).toFixed(1)} ${y(0)}L${d}L${x(q.p[q.p.length - 1][0]).toFixed(1)} ${y(0)}z" fill="var(--${q.k})" opacity=".28"/><path d="M${d}" fill="none" stroke="var(--${q.k})" stroke-width="${Math.max(1.5, 6 * u)}" stroke-linejoin="round" stroke-linecap="round"/>`; }
     const slots = Math.round((t1 - t0) / 900000); this._g = { left, w: (W - left) / slots, n: slots };
-    let hit = null;
-    if (this._pick !== null && this._pick !== undefined) { const m = t0 + (this._pick + .5) * 900000; for (const p of P) if (Math.abs(p[0] - m) < 1900000 && (!hit || Math.abs(p[0] - m) < Math.abs(hit[0] - m))) hit = p; }
-    if (hit) s += `<line x1="${x(hit[0])}" x2="${x(hit[0])}" y1="${top}" y2="${y(0)}" stroke="var(--ep-sub)" stroke-width="1" opacity=".6"/><circle cx="${x(hit[0])}" cy="${y(hit[1])}" r="${13 * u}" fill="var(--${kind(hit[0])})" stroke="var(--ep-bg,#fff)" stroke-width="2"/>`;
+    this._info = (i) => { let hit = null; const m = t0 + (i + .5) * 900000; for (const p of P) if (Math.abs(p[0] - m) < 1900000 && (!hit || Math.abs(p[0] - m) < Math.abs(hit[0] - m))) hit = p; return hit && { x: x(hit[0]), y: y(hit[1]), h: y(0), name: new Date(hit[0]).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' }), items: [[`var(--${kind(hit[0])})`, eiNl(hit[1], 0) + '%']] }; };
     if (!P.length) s += `<text x="${(W + left) / 2}" y="${h / 2}" text-anchor="middle">Geen verloop bekend van deze dag</text>`;
     el.innerHTML = `<svg height="${h + bottom}" role="img" aria-label="Batterijpercentage over de dag">${s}</svg>`; leg.style.display = '';
     const dot = (c, n) => `<span><i style="background:var(--${c})"></i>${n}</span>`;
-    leg.innerHTML = hit ? `<span>${new Date(hit[0]).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}</span><span><i style="background:var(--${kind(hit[0])});margin-right:0"></i><b>${eiNl(hit[1], 0)}%</b></span>` : Q.length ? dot('bp', 'Stroomnet helpen') + dot('bg', 'Huisoptimalisatie') : dot('bp', 'Batterijpercentage');
+    leg.innerHTML = Q.length ? dot('bp', 'Stroomnet helpen') + dot('bg', 'Huisoptimalisatie') : dot('bp', 'Batterijpercentage'); this._mark();
   }
 
   _chart(el, leg, series, D, T, u, pie, a) {
     const W = el.clientWidth, h = 560 * u, top = 26 * u, money = series.some((q) => q.f === eiEur), left = 88 * u + (money ? 14 * u : 0), bottom = 84 * u;
-    this._g = null;
+    this._g = this._info = null;
     if (pie) {
       // kosten zijn er alleen per dag: een cirkel, met de teruglevering ernaast
 const R = 320 * u, gap = 12 * u, H = h + bottom + 100 * u, cy = H / 2;
-      const all = [['Stroom', T.cost, 'green'], ['Teruglevering', -(T.paid || 0), 'yellow'], ['Energiesturing', -(T.ctl || 0), 'purple']].filter((q) => Math.abs(q[1] || 0) > 0.004), big = Math.max(0, ...all.map((q) => Math.abs(q[1])));
+      const all = [['Stroom', T.cost, 'green'], ['Teruglevering', -(T.paid || 0), 'yellow'], ['Energiesturing', -(T.ctl || 0), 'purple'], ['Gas', T.gasCost || 0, 'sky']].filter((q) => Math.abs(q[1] || 0) > 0.004), big = Math.max(0, ...all.map((q) => Math.abs(q[1])));
       const rad = all.map((q) => Math.max(27 * u, R * Math.sqrt(Math.abs(q[1]) / big))), tot = rad.reduce((x, y) => x + 2 * y, 0) + gap * Math.max(0, all.length - 1), k = Math.min(1, W / (tot || 1));
       let x = (W - tot * k) / 2, svg = ''; let pos = x; const spots = rad.map((v) => { const q = v * k, c = pos + q; pos += 2 * q + gap * k; return [c, q]; });
       all.forEach(([n, v, col], i) => {
@@ -1440,24 +1508,23 @@ const R = 320 * u, gap = 12 * u, H = h + bottom + 100 * u, cy = H / 2;
     for (let v = Math.ceil(min / step - 1e-9) * step, i = 0; v <= max + step / 2 && i < 20; v += step, i++) s += `<line class="grid" x1="${left}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${left - 22 * u}" y="${y(v) + 13 * u}" text-anchor="end">${(v < -1e-9 ? '-' : '') + (money ? '€' : '') + (money ? eiNl(Math.abs(v) < 1e-9 ? 0 : Math.abs(v), dec) : eiNl(Math.abs(v) < 1e-9 ? 0 : Math.abs(v), dec).replace(/(,\d*?)0+$/, '$1').replace(/,$/, ''))}</text>`;
     const anim = this._anim ? ' class="bar"' : ''; this._anim = false;
     for (let i = 0; i < D.n; i++) {
-      const x = left + i * w + (w - bw) / 2, dim = this._pick !== null && this._pick !== undefined && this._pick !== i ? ' opacity=".35"' : '';
+      const x = left + i * w + (w - bw) / 2;
       for (const q of series) {
         const v = q.v && q.v[i]; if (!v) continue;
         const val = q.neg ? -v : v, t0 = y(Math.max(0, val)), hh = Math.max(2, Math.abs(y(val) - y(0)));
         // onderaan recht, bovenaan rond; het blauwe deel loopt recht door in het gele
         const r = Math.min(bw / 2, hh), flat = q.over && series[0].v[i] - v > 0.02 * max;
-        s += `<path${anim}${dim} fill="${q.c}" d="${val < 0 ? `M${x} ${y(0)}h${bw}v${hh - r}a${bw / 2} ${r} 0 0 1 ${-bw} 0z` : flat ? `M${x} ${y(0)}v${-hh}h${bw}v${hh}z` : `M${x} ${y(0)}v${-(hh - r)}a${bw / 2} ${r} 0 0 1 ${bw} 0v${hh - r}z`}"><title></title></path>`;
+        s += `<path${anim} data-i="${i}" fill="${q.c}" d="${val < 0 ? `M${x} ${y(0)}h${bw}v${hh - r}a${bw / 2} ${r} 0 0 1 ${-bw} 0z` : flat ? `M${x} ${y(0)}v${-hh}h${bw}v${hh}z` : `M${x} ${y(0)}v${-(hh - r)}a${bw / 2} ${r} 0 0 1 ${bw} 0v${hh - r}z`}"><title></title></path>`;
       }
       const name = this._per === 'day' ? i : this._per === 'year' ? ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'][i] : i + 1;
       if (this._per === 'year' || (this._per === 'day' ? i % 3 === 0 : i % 2 === 0)) s += `<text x="${x + bw / 2}" y="${h + 62 * u}" text-anchor="middle"${this._per === 'year' ? ` style="font-size:${34 * u}px"` : ''}>${name}</text>`;
     }
     el.innerHTML = `<svg height="${h + bottom}" role="img" aria-label="${series.map((q) => q.name).join(' en ')}">${s}</svg>`;
     this._g = { left, w, n: D.n };
-    const i = this._pick;
-    if (i !== null && i !== undefined && i < D.n) {
-      const nm = this._per === 'day' ? `${i}:00–${i + 1}:00` : new Date(a.getFullYear(), this._per === 'year' ? i : a.getMonth(), this._per === 'year' ? 1 : i + 1).toLocaleDateString('nl-NL', this._per === 'year' ? { month: 'long' } : { day: 'numeric', month: 'short' });
-      leg.innerHTML = `<span>${nm}</span>` + series.map((q) => { const v = q.v ? q.v[i] : null; return `<span><i style="background:${q.c};margin-right:0"></i><b>${q.f ? q.f(v) : eiQty(v) + (v === null ? '' : ' ' + (q.unit || 'kWh'))}</b></span>`; }).join('');
-    } else leg.innerHTML = series.map((q) => `<span><i style="background:${q.c}"></i>${q.name}</span>`).join('');
+    this._info = (i) => ({ x: left + (i + .5) * w, h,
+      name: this._per === 'day' ? `${i}:00–${i + 1}:00` : new Date(a.getFullYear(), this._per === 'year' ? i : a.getMonth(), this._per === 'year' ? 1 : i + 1).toLocaleDateString('nl-NL', this._per === 'year' ? { month: 'long' } : { day: 'numeric', month: 'short' }),
+      items: series.map((q) => { const v = q.v && q.v[i] !== undefined ? q.v[i] : null; return [q.c, q.f ? q.f(v) : (v !== null && Math.abs(v) < .005 ? '0' : eiQty(v === null ? null : q.neg ? -v : v)) + (v === null ? '' : ' ' + (q.unit || 'kWh'))]; }) });
+    leg.innerHTML = series.map((q) => `<span><i style="background:${q.c}"></i>${q.name}</span>`).join(''); this._mark();
   }
 }
 if (!customElements.get('energie-inzichten-card')) customElements.define('energie-inzichten-card', EnergieInzichtenCard);

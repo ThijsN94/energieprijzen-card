@@ -47,12 +47,14 @@ Deze kaart leest alleen sensoren en schakelt niets.
 
 Je ziet alleen tabbladen waarvoor de integratie gegevens heeft:
 
-- **Kosten:** verbruikskosten, teruglevering en energiesturing, als staafjes of als cirkels.
+- **Kosten:** stroom, teruglevering, energiesturing en gas samen, als staafjes of als cirkels.
 - **Stroom:** verbruik, teruglevering en je gemiddelde tarieven.
 - **Gas:** verbruik, kosten en gemiddeld tarief.
 - **Zon:** opbrengst en zelfverbruik, met knoppen voor live opwek, modus en systeem.
 - **Batterij:** percentage en verloop over de dag, opbrengst, en wat er is geladen en ontladen.
 - **Laden:** wat je laadpaal heeft geladen, de kosten en de laatste laadsessie.
+
+Veeg over de grafiek, of houd hem ingedrukt, om de waarden te zien. Tik op een staaf om die maand of dag te openen. Veeg naast de grafiek naar links of rechts voor een ander tabblad.
 
 > **Batterij, gas en laadpaal zijn alleen met testgegevens getest**, want die heb ik zelf niet. Klopt er iets niet? [Meld het hier](https://github.com/ThijsN94/energieprijzen-card/issues), liefst met een schermafbeelding.
 
@@ -96,7 +98,7 @@ De integratie houdt gegevens bij vanaf het moment dat je hem installeert, plus o
 **Handmatig**
 
 1. Zet `energieprijzen-card.js` in de map `www` van Home Assistant.
-2. Voeg bij *Instellingen > Dashboards > Bronnen* `/local/energieprijzen-card.js?v=2.0.1` toe als JavaScript-module. Verhoog het nummer bij elke update.
+2. Voeg bij *Instellingen > Dashboards > Bronnen* `/local/energieprijzen-card.js?v=2.1.0` toe als JavaScript-module. Verhoog het nummer bij elke update.
 
 ## Gebruiken
 
@@ -157,6 +159,7 @@ Heten je Zonneplan-sensoren anders, dan herkent de kaart ze aan de integratie. E
 | `show_solar` | `true` | Live opwek, Modus en Systeem tonen |
 | `show_control` | `true` | Energiesturing tonen en meetellen |
 | `show_gas` | `true` | Tabblad Gas |
+| `gas_in_cost` | `true` | Gas meetellen op het tabblad Kosten. Werkt alleen als `show_gas` aanstaat |
 | `show_battery` | `true` | Tabblad Batterij |
 | `show_charge` | `true` | Tabblad Laden |
 | `show_fetch` | `true` | Knop om oudere gegevens op te halen |
@@ -168,7 +171,7 @@ Heten je Zonneplan-sensoren anders, dan herkent de kaart ze aan de integratie. E
 - **Zelf gebruikt** is opgewekt min teruggeleverd. Met een thuisbatterij klopt die som niet, dus dan laat de kaart het weg.
 - **Een min bij de kosten** betekent dat je geld krijgt.
 - **Lichtgroen en donkergroen:** een uur is donkergroen als het duurder is dan het gemiddelde van de komende uren. Dat kan iets afwijken van de app.
-- **Inzichten, kosten:** de dagkosten komen van Zonneplan. De verdeling over de uren, en de kosten van gas en laden, berekent de kaart zelf uit je verbruik en de prijs. Vaste kosten zitten er niet in.
+- **Inzichten, kosten:** de dagkosten komen van Zonneplan. De verdeling over de uren, en de kosten van gas en laden, berekent de kaart zelf uit je verbruik en de prijs. Gas telt alleen mee over de tijd waarvan de gasprijs bewaard is, meestal vanaf de installatie van de integratie. Vaste kosten zitten er niet in.
 - **Inzichten, energiesturing:** alleen die van zonnepanelen telt mee, niet die van een batterij of laadpaal.
 - **Inzichten, schakelen:** er wordt niets geschakeld. Alleen de knop *Oudere gegevens ophalen* start een actie van de integratie.
 - **Lettertype:** [Instrument Sans](https://github.com/Instrument/instrument-sans) zit in de kaarten, onder de [SIL Open Font License](OFL.txt).
