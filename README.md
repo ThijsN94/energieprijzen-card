@@ -2,15 +2,20 @@
 
 [![Nieuwste versie](https://img.shields.io/github/v/release/ThijsN94/energieprijzen-card?label=versie)](https://github.com/ThijsN94/energieprijzen-card/releases/latest) [![Downloads](https://img.shields.io/github/downloads/ThijsN94/energieprijzen-card/total?label=downloads)](https://github.com/ThijsN94/energieprijzen-card/releases)
 
-Kaart voor Home Assistant met je dynamische stroomprijzen per uur en per kwartier, inclusief wat je krijgt als je teruglevert.
+Twee kaarten voor Home Assistant, in één installatie:
 
-> **Onofficieel.** Deze kaart is een hobbyproject, niet gemaakt door of verbonden aan Zonneplan. Het uiterlijk is geïnspireerd op hun app.
+- **Energieprijzen:** je dynamische stroomprijzen per uur en per kwartier, inclusief wat je krijgt als je teruglevert.
+- **Energie-inzichten** (nieuw in 2.0.0): je kosten, stroom, gas, zon, batterij en laadpaal per dag, maand en jaar.
+
+> **Onofficieel.** Dit is een hobbyproject, niet gemaakt door of verbonden aan Zonneplan. Het uiterlijk is geïnspireerd op hun app.
+
+## Energieprijzen
 
 | Per uur | Per kwartier | Donker, met uitgebreide tegels |
 |---|---|---|
 | ![Per uur](images/uur.png) | ![Per kwartier](images/kwartier.png) | ![Donker](images/donker.png) |
 
-## Wat zit erin
+### Wat zit erin
 
 - **Groen:** de prijs die je betaalt, inclusief energiebelasting en btw.
 - **Geel:** de terugleverprijs. Uren met zonnebonus zijn donkergeel. Het groene stuk erboven is wat je per kWh bespaart door je zonnestroom zelf te gebruiken.
@@ -24,13 +29,52 @@ Kaart voor Home Assistant met je dynamische stroomprijzen per uur en per kwartie
 - Negatieve prijzen, licht en donker thema, telefoon en computer.
 - Alles zit in één bestand: er wordt niets van internet geladen.
 
-De kaart leest alleen sensoren en schakelt niets.
+Deze kaart leest alleen sensoren en schakelt niets.
 
 ### Standaard en uitgebreide tegels
 
 ![Links de standaard tegels, rechts de uitgebreide tegels](images/tegels.png)
 
 *Uitgebreide tegels* zet je aan in de instellingen van de kaart. Zet daarvoor eerst in Zonneplan ONE de sensoren *Afname vandaag* en *Teruglevering vandaag* (beide in €) aan; die staan standaard uit. De waarden op het plaatje zijn voorbeelden.
+
+## Energie-inzichten
+
+| Kosten | Stroom | Zon | Batterij (donker) |
+|---|---|---|---|
+| ![Kosten](images/inzichten-kosten.png) | ![Stroom](images/inzichten-stroom.png) | ![Zon](images/inzichten-zon.png) | ![Batterij](images/inzichten-batterij.png) |
+
+*De getallen op de plaatjes zijn verzonnen.*
+
+Je ziet alleen tabbladen waarvoor de integratie gegevens heeft:
+
+- **Kosten:** verbruikskosten, teruglevering en energiesturing, als staafjes of als cirkels.
+- **Stroom:** verbruik, teruglevering en je gemiddelde tarieven.
+- **Gas:** verbruik, kosten en gemiddeld tarief.
+- **Zon:** opbrengst en zelfverbruik, met knoppen voor live opwek, modus en systeem.
+- **Batterij:** percentage en verloop over de dag, opbrengst, en wat er is geladen en ontladen.
+- **Laden:** wat je laadpaal heeft geladen, de kosten en de laatste laadsessie.
+
+> **Batterij, gas en laadpaal zijn alleen met testgegevens getest**, want die heb ik zelf niet. Klopt er iets niet? [Meld het hier](https://github.com/ThijsN94/energieprijzen-card/issues), liefst met een schermafbeelding.
+
+### Sensoren die je eerst moet aanzetten
+
+De meeste gegevens werken vanzelf. Deze sensoren staan in Zonneplan ONE standaard uit. Je vindt ze bij *Instellingen > Apparaten en diensten > Zonneplan ONE*.
+
+| Voor | Zet aan |
+|---|---|
+| Energiesturing | *Powerplay totaal*, bij elke zonnepaneelinstallatie |
+| Batterij: vermogen en kleuren in de grafiek | *Vermogen* en *Powerplay-scenario* |
+| Laadpaal: laadvermogen | *Laadpaalvermogen* |
+
+### Oudere gegevens ophalen
+
+De integratie houdt gegevens bij vanaf het moment dat je hem installeert, plus ongeveer 30 dagen. Met de knop onderaan de kaart haal je oudere stroom, teruglevering, kosten en gas alsnog op. Alleen beheerders zien de knop.
+
+- **Maak eerst een back-up van Home Assistant.** Je statistieken vanaf de gekozen dag worden opnieuw ingevuld.
+- Kies als begindatum de start van je contract, of later.
+- **Het kan uren duren.** Zonneplan staat maar een beperkt aantal verzoeken toe. De kaart wacht dan en gaat vanzelf verder zolang hij open is, of zodra je hem weer opent.
+- Zolang het niet klaar is, kloppen totalen over een langere periode niet, ook niet in het energiedashboard. Tussendoor kunnen je stroomprijzen even niet beschikbaar zijn.
+- Oudere zonopbrengst, batterij- en laadgegevens kan de integratie niet ophalen.
 
 ## Nodig
 
@@ -52,7 +96,7 @@ De kaart leest alleen sensoren en schakelt niets.
 **Handmatig**
 
 1. Zet `energieprijzen-card.js` in de map `www` van Home Assistant.
-2. Voeg bij *Instellingen > Dashboards > Bronnen* `/local/energieprijzen-card.js?v=1.2.0` toe als JavaScript-module. Verhoog het nummer bij elke update.
+2. Voeg bij *Instellingen > Dashboards > Bronnen* `/local/energieprijzen-card.js?v=2.0.0` toe als JavaScript-module. Verhoog het nummer bij elke update.
 
 ## Gebruiken
 
@@ -60,9 +104,13 @@ De kaart leest alleen sensoren en schakelt niets.
 type: custom:energieprijzen-card
 ```
 
-Dat is meestal genoeg: de kaart zoekt de standaardsensoren zelf. Voeg je hem toe via de kaartkiezer, dan zijn de gevonden sensoren al ingevuld. Het mooist is een weergave van het type *Paneel (één kaart)*, dan gebruikt hij de volle breedte.
+```yaml
+type: custom:energie-inzichten-card
+```
 
-### Opties
+Dat is meestal genoeg: de kaarten zoeken de standaardsensoren zelf. Voeg je Energieprijzen toe via de kaartkiezer, dan zijn de gevonden sensoren al ingevuld. Het mooist is een weergave van het type *Paneel (één kaart)*, dan gebruikt een kaart de volle breedte.
+
+### Opties van Energieprijzen
 
 Alles is optioneel en ook in te stellen in de visuele editor.
 
@@ -98,15 +146,34 @@ Alles is optioneel en ook in te stellen in de visuele editor.
 
 Heten je Zonneplan-sensoren anders, dan herkent de kaart ze aan de integratie. Een P1-meter met een andere naam kies je zelf bij `power_entity`. Sensoren die niet bestaan, worden verborgen. Wil je een onderdeel zelf weglaten, zet de optie dan op `false`, bijvoorbeeld `solar_entity: false`.
 
+### Opties van Energie-inzichten
+
+| Optie | Standaard | Uitleg |
+|---|---|---|
+| `default_tab` | `cost` | Eerste tabblad: `cost`, `power`, `gas`, `sun`, `bat` of `chg` |
+| `default_period` | `day` | Eerste periode: `day`, `month` of `year` |
+| `solar_entity` | de sensor *Opbrengst vandaag* van de integratie | Zonopbrengst vandaag, ook van een ander merk te kiezen |
+| `battery_entity` | de sensor *Percentage* van de Zonneplan-batterij | Bij een ander merk zie je alleen het percentage en het verloop |
+| `show_solar` | `true` | Live opwek, Modus en Systeem tonen |
+| `show_control` | `true` | Energiesturing tonen en meetellen |
+| `show_gas` | `true` | Tabblad Gas |
+| `show_battery` | `true` | Tabblad Batterij |
+| `show_charge` | `true` | Tabblad Laden |
+| `show_fetch` | `true` | Knop om oudere gegevens op te halen |
+| `load_font` | `true` | Meegeleverd lettertype gebruiken |
+
 ## Goed om te weten
 
 - **De terugleverprijs is een schatting.** Zonneplan geeft hem niet door; de integratie berekent hem uit de afnameprijs, zonder btw en energiebelasting en overdag inclusief Zonnebonus. Boven 7.500 kWh teruggeleverd in een jaar laat de kaart de bonus weg. Dat kan iets te vroeg zijn, want de sensor telt ook teruglevering mee die voor die grens niet telt. [Zo rekent de integratie](https://github.com/fsaris/home-assistant-zonneplan-one#how-the-return-price-is-estimated).
 - **Zelf gebruikt** is opgewekt min teruggeleverd. Met een thuisbatterij klopt die som niet, dus dan laat de kaart het weg.
 - **Een min bij de kosten** betekent dat je geld krijgt.
 - **Lichtgroen en donkergroen:** een uur is donkergroen als het duurder is dan het gemiddelde van de komende uren. Dat kan iets afwijken van de app.
-- **Lettertype:** [Instrument Sans](https://github.com/Instrument/instrument-sans) zit in de kaart, onder de [SIL Open Font License](OFL.txt).
+- **Inzichten, kosten:** de dagkosten komen van Zonneplan. De verdeling over de uren, en de kosten van gas en laden, berekent de kaart zelf uit je verbruik en de prijs. Vaste kosten zitten er niet in.
+- **Inzichten, energiesturing:** alleen die van zonnepanelen telt mee, niet die van een batterij of laadpaal.
+- **Inzichten, schakelen:** er wordt niets geschakeld. Alleen de knop *Oudere gegevens ophalen* start een actie van de integratie.
+- **Lettertype:** [Instrument Sans](https://github.com/Instrument/instrument-sans) zit in de kaarten, onder de [SIL Open Font License](OFL.txt).
 
-Gemaakt met hulp van AI (Claude). Ik gebruik de kaart zelf en deel hem zoals hij is, zonder garantie op ondersteuning.
+Gemaakt met hulp van AI (Claude). Ik gebruik de kaarten zelf en deel ze zoals ze zijn, zonder garantie op ondersteuning.
 
 ## Licentie
 

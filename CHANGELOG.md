@@ -1,5 +1,22 @@
 # Wijzigingen
 
+## 2.0.0 (2 januari 2027)
+
+**Nieuw: een tweede kaart, Energie-inzichten**
+- Kosten, stroom, gas, zon, batterij en laadpaal per dag, maand en jaar. Je ziet alleen tabbladen waarvoor je gegevens hebt.
+- Kosten als staafjes of als cirkels, met teruglevering en energiesturing. Per dag ook verdeeld over de uren.
+- Bij Zon staan knoppen met de live opwek, de modus en of het systeem verbonden is.
+- Met een knop haal je oudere stroom, teruglevering, kosten en gas op. Maak eerst een back-up. Het kan uren duren, omdat Zonneplan maar een beperkt aantal verzoeken toestaat.
+
+Voeg hem toe via de kaartkiezer (Energie-inzichten) of met `type: custom:energie-inzichten-card`. Je huidige kaart blijft gewoon werken, je hoeft niets aan te passen.
+
+**Let op**
+- Batterij, gas en laadpaal zijn alleen met testgegevens getest. Klopt er iets niet, meld het dan op GitHub.
+- Voor energiesturing en het vermogen van batterij en laadpaal moet je eerst sensoren aanzetten in Zonneplan ONE. Welke dat zijn, staat in de instellingen van de kaart.
+
+**Opgelost in Energieprijzen**
+- Uitgebreide tegels: bij Stroom staat de terugleverprijs nu ook in ct/kWh als je nog maar heel weinig hebt teruggeleverd.
+
 ## 1.2.0 (1 januari 2027)
 
 **Nieuw**
