@@ -1,11 +1,11 @@
 /*!
- * energieprijzen-card 2.0.0
+ * energieprijzen-card 2.0.1
  * Twee onofficiële kaarten voor Home Assistant bij de integratie "zonneplan_one":
  * energieprijzen-card (uur- en kwartierprijzen) en energie-inzichten-card (kosten en verbruik per dag, maand en jaar).
  * Er wordt niets geschakeld. Alleen de knop "Oudere gegevens ophalen" start een actie van de integratie. Niet gemaakt door of verbonden aan Zonneplan.
  * MIT-licentie - https://github.com/ThijsN94/energieprijzen-card
  */
-const EP_VERSION = '2.0.0';
+const EP_VERSION = '2.0.1';
 // Lettertype: Instrument Sans (SIL Open Font License 1.1); zonder internet valt de kaart terug op het lettertype van Home Assistant
 const EP_CTX = document.createElement('canvas').getContext('2d');
 const EP_HOUR = 3600000;
@@ -916,7 +916,7 @@ class EnergieInzichtenCard extends HTMLElement {
       this._tabs = ['cost', 'power', 'gas', 'sun', 'bat', 'chg'].filter((t) => (t === 'bat' ? this._bat : t === 'gas' && this._c.show_gas === false ? false : ids[t === 'power' ? 'used' : t]));
       if (!this._tabs.includes(this._tab)) this._tab = this._tabs[0];
       // alle maanden in een keer: nodig voor de jaren, en zo weten we hoe ver terug er gegevens zijn
-      await this._load(false); await this._unfinished(); this._draw();
+      await this._findGap(); await this._load(false); await this._unfinished(); this._draw();
     } catch (e) { this._error = 'De statistieken konden niet worden geladen.'; console.warn('energie-inzichten-card', e); this._draw(); }
   }
 
@@ -928,17 +928,32 @@ class EnergieInzichtenCard extends HTMLElement {
   async _get(period, a, b) {
     const ctl = this._ctl || [], ids = Object.values(this._ids).concat(ctl);
     const r = await this._hass.callWS({ type: 'recorder/statistics_during_period', start_time: a.toISOString(), end_time: b.toISOString(), statistic_ids: ids, period, types: ['change'], units: { energy: 'kWh', volume: 'm³' } });
-    const o = {};
+    const o = {}, G = this._gap;
+    if (G) for (const k of ['cost', 'paid']) {
+      const g = G[k], e = new Date(G.b), m = new Date(e.getFullYear(), e.getMonth(), 1).getTime(); if (!g) continue;
+      r[this._ids[k]] = (r[this._ids[k]] || []).map((x) => (new Date(x.start).getTime() === (period === 'month' ? m : G.b) ? { ...x, change: g.own === null ? (period === 'month' ? x.change - g.was : null) : x.change - g.was + g.own } : x));
+    }
     for (const [k, id] of Object.entries(this._ids)) o[k] = (r[id] || []).filter((x) => x.change !== null && !(x.change < (EI_JUMP[k] || -25))).map((x) => [new Date(x.start).getTime(), x.change]);
     if (ctl.length) { const m = new Map(); for (const id of ctl) for (const x of r[id] || []) if (x.change !== null) { const t = new Date(x.start).getTime(); m.set(t, (m.get(t) || 0) + x.change); } o.ctl = [...m].sort((x, y) => x[0] - y[0]); }
     for (const k of ['cost', 'paid']) {
       if (!o[k + 'Old']) continue;
       if (this._exact === undefined) this._exact = await this._exactFrom(a, b);
       // een maand telt pas als definitief als hij vanaf de eerste dag compleet is
-      const ok = (t) => t + 7200000 >= this._exact, good = o[k].filter((x) => ok(x[0])), seen = new Set(good.map((x) => x[0]));
-      o[k] = o[k + 'Old'].filter((x) => !ok(x[0]) && !seen.has(x[0])).concat(good); delete o[k + 'Old'];
+      const ok = (t) => t + 7200000 >= this._exact || (G && t <= G.a), good = o[k].filter((x) => ok(x[0])), seen = new Set(good.map((x) => x[0]));
+      o[k] = o[k + 'Old'].filter((x) => !ok(x[0]) && !seen.has(x[0])).concat(good).sort((x, y) => x[0] - y[0]); delete o[k + 'Old'];
     }
     return o;
+  }
+  // is het ophalen van de kosten halverwege gestopt, dan zit er een gat en begint de teller daarna opnieuw: zoek die plek en het echte bedrag van die dag
+  async _findGap() {
+    this._gap = null; const { cost, paid } = this._ids; if (!cost || !/^zonneplan_one:/.test(cost)) return;
+    try {
+      const now = new Date(), r = await this._hass.callWS({ type: 'recorder/statistics_during_period', start_time: new Date(now.getFullYear() - 5, 0, 1).toISOString(), end_time: now.toISOString(), statistic_ids: [cost, paid].filter(Boolean), period: 'day', types: ['change', 'sum'] });
+      const d = (r[cost] || []).filter((x) => x.change !== null && x.change !== undefined), at = (x) => new Date(x.start).getTime(), hole = (i) => at(d[i]) - at(d[i - 1]) > 1.5 * 86400000;
+      const j = d.findIndex((x, i) => i > 0 && x.change < (hole(i) ? -1 : -8)); if (j < 1) return;
+      const b = at(d[j]), own = (rows) => { const x = (rows || []).find((q) => at(q) === b); return x ? { own: hole(j) && Math.abs(x.sum) < 60 ? x.sum : null, was: x.change } : null; };
+      this._gap = { a: at(d[j - 1]), b, cost: own(r[cost]), paid: own(r[paid]) }; this._exact = b;
+    } catch (err) { console.warn('energie-inzichten-card', err); }
   }
   // eerste dag met definitieve dagkosten
   async _exactFrom(a, b) {
@@ -1165,9 +1180,10 @@ class EnergieInzichtenCard extends HTMLElement {
     const mem = eiStore('ophalen');
     const y = new Date().getFullYear(), ids = this._ids, ask = async (k, period, a, b) => ((await this._hass.callWS({ type: 'recorder/statistics_during_period', start_time: a.toISOString(), end_time: b.toISOString(), statistic_ids: [ids[k]], period, types: ['change'] }))[ids[k]] || []).filter((x) => x.change !== null).map((x) => [new Date(x.start), x.change]);
     const kinds = EI_FETCH.filter(([k]) => ids[k] && /^zonneplan_one:/.test(ids[k])), at = {}, month = {};
+    if (this._gap) at.cost = eiIso(new Date(this._gap.a));
     for (const [k] of kinds) {
       const m = month[k] = await ask(k, 'month', new Date(y - 5, 0, 1), new Date(y + 1, 0, 1)), low = EI_JUMP[k] || -25, i = m.findIndex((x) => x[1] < low);
-      if (i < 1) continue;
+      if (i < 1 || at[k]) continue;
       const e = m[i][0], d = await ask(k, 'day', m[i - 1][0], new Date(e.getFullYear(), e.getMonth() + 1, 1)), j = d.findIndex((x) => x[1] < low);
       if (j > 0) at[k] = eiIso(d[j - 1][0]);
     }

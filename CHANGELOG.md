@@ -1,5 +1,11 @@
 # Wijzigingen
 
+## 2.0.1 (2 januari 2027)
+
+**Opgelost in Energie-inzichten**
+- Zolang het ophalen van oudere kosten nog niet klaar was, klopten de kosten van sommige maanden niet en vielen andere maanden weg. Dat is opgelost. Je opgeslagen gegevens waren wel goed.
+- Is het ophalen van de kosten gestopt, dan kun je nu ook op een ander apparaat verdergaan waar het gebleven was.
+
 ## 2.0.0 (2 januari 2027)
 
 **Nieuw: een tweede kaart, Energie-inzichten**
